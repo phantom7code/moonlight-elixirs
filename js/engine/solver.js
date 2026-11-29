@@ -156,6 +156,7 @@ function getCandidateMoves(state) {
   const moves = [];
   const bottles = state.bottles;
   const n = bottles.length;
+  const hasActiveFrost = bottles.some((b) => b.frostMoves > 0);
 
   for (let i = 0; i < n; i++) {
     const src = bottles[i];
@@ -171,14 +172,16 @@ function getCandidateMoves(state) {
       const dstEmpty = isBottleEmpty(dst);
       const isSpecialDst = Boolean(dst.recipe || dst.blend || dst.targetColor);
 
-      // Pruning 1: Never pour a uniform normal bottle into an identical/smaller generic empty bottle
+      // Pruning 1: Never pour a uniform normal bottle into an identical-capacity generic empty bottle
+      // (only safe when no Frost Runes need pour ticks; smaller empty dsts may complete the bottle)
       if (
+        !hasActiveFrost &&
         srcUniform &&
         dstEmpty &&
         !src.stagingOnly &&
         !dst.stagingOnly &&
         !isSpecialDst &&
-        dst.capacity <= src.capacity
+        dst.capacity === src.capacity
       ) {
         continue;
       }
@@ -190,21 +193,8 @@ function getCandidateMoves(state) {
         seenGenericEmpty.add(emptyKey);
       }
 
-      // Pruning 3: Don't do a partial split of a uniform bottle into a non-empty generic bottle
-      // unless it completes the destination or empties the source
       const count = getPourCount(src, dst);
       if (count <= 0) continue;
-      if (
-        srcUniform &&
-        !dstEmpty &&
-        !isSpecialDst &&
-        !dst.stagingOnly &&
-        srcTop !== 'starlight' &&
-        count < src.layers.length &&
-        dst.layers.length + count < dst.capacity
-      ) {
-        continue;
-      }
 
       let moveBonus = 0;
       if (dst.pourOnly) {
@@ -243,6 +233,9 @@ function getCandidateMoves(state) {
 export function solveState(initialState, options = {}) {
   const maxNodes = options.maxNodes ?? 4500;
   const weight = options.weight ?? 2.4;
+  const timeBudgetMs = options.timeBudgetMs ?? Infinity;
+  const hasTimeBudget = Number.isFinite(timeBudgetMs);
+  const startTime = hasTimeBudget ? performance.now() : 0;
 
   if (isLevelWon(initialState)) {
     return { solved: true, moves: [], nodesExplored: 0 };
@@ -263,6 +256,9 @@ export function solveState(initialState, options = {}) {
   let nodesExplored = 0;
 
   while (heap.size > 0 && nodesExplored < maxNodes) {
+    if (hasTimeBudget && (nodesExplored & 127) === 0 && performance.now() - startTime >= timeBudgetMs) {
+      break;
+    }
     const node = heap.pop();
     nodesExplored++;
 
@@ -305,8 +301,8 @@ export function solveState(initialState, options = {}) {
  * Finds a single helpful next move for the Hint button.
  * Falls back to the best heuristic productive move if the board is already dead-ended.
  */
-export function findHintMove(state) {
-  const res = solveState(state, { maxNodes: 8000, weight: 2.8 });
+export function findHintMove(state, options = {}) {
+  const res = solveState(state, { maxNodes: 8000, weight: 2.8, ...options });
   if (res.solved && res.moves.length > 0) {
     return { move: res.moves[0], solvable: true };
   }

@@ -35,6 +35,12 @@
   --accent: #f3c677;
   --accent-strong: #f8d896;
   --accent-text: #22160c;
+  --accent-soft: rgba(243, 198, 119, 0.16);
+  --accent-soft-hover: rgba(243, 198, 119, 0.26);
+  --accent-glow: rgba(243, 198, 119, 0.34);
+  --accent-ring: rgba(243, 198, 119, 0.25);
+  --switch-track-off: rgba(255, 255, 255, 0.16);
+  --sparkle-rgb: 248, 224, 168;
   --shelf-top: #4b3428;
   --shelf-front: #35231a;
   --shelf-edge: rgba(243, 198, 119, 0.25);
@@ -43,6 +49,7 @@
   --glass-highlight: rgba(255, 255, 255, 0.42);
   --mystery-bg: #3b3052;
   --mystery-stroke: rgba(243, 198, 119, 0.45);
+  --mystery-text: #f8d896;
   --shadow-soft: 0 12px 32px rgba(7, 4, 14, 0.45);
   --shadow-bottle: 0 12px 22px rgba(8, 5, 16, 0.45);
 }
@@ -65,12 +72,19 @@
   --accent: #9ed9b8;
   --accent-strong: #bce9cf;
   --accent-text: #0c2118;
+  --accent-soft: rgba(158, 217, 184, 0.16);
+  --accent-soft-hover: rgba(158, 217, 184, 0.26);
+  --accent-glow: rgba(158, 217, 184, 0.34);
+  --accent-ring: rgba(158, 217, 184, 0.25);
+  --switch-track-off: rgba(255, 255, 255, 0.16);
+  --sparkle-rgb: 176, 236, 206;
   --shelf-top: #26423b;
   --shelf-front: #192d28;
   --shelf-edge: rgba(158, 217, 184, 0.22);
   --glass-stroke: rgba(226, 250, 240, 0.65);
   --mystery-bg: #223f3c;
   --mystery-stroke: rgba(158, 217, 184, 0.45);
+  --mystery-text: #bce9cf;
 }
 
 /* Theme 3: Starlight Observatory (Midnight Night Mode) */
@@ -91,12 +105,19 @@
   --accent: #f2d488;
   --accent-strong: #fae3a8;
   --accent-text: #16120a;
+  --accent-soft: rgba(242, 212, 136, 0.16);
+  --accent-soft-hover: rgba(242, 212, 136, 0.26);
+  --accent-glow: rgba(242, 212, 136, 0.34);
+  --accent-ring: rgba(242, 212, 136, 0.25);
+  --switch-track-off: rgba(255, 255, 255, 0.16);
+  --sparkle-rgb: 245, 224, 152;
   --shelf-top: #1d274b;
   --shelf-front: #121833;
   --shelf-edge: rgba(242, 212, 136, 0.24);
   --glass-stroke: rgba(225, 235, 255, 0.62);
   --mystery-bg: #1e2850;
   --mystery-stroke: rgba(242, 212, 136, 0.42);
+  --mystery-text: #fae3a8;
 }
 
 /* Theme 4: Sunlit Tea Parlor (Warm Daytime Light Theme) */
@@ -113,10 +134,16 @@
   --border-subtle: rgba(145, 108, 76, 0.12);
   --text-primary: #3b2a20;
   --text-secondary: #6b5344;
-  --text-muted: #987e6c;
-  --accent: #c47d51;
-  --accent-strong: #d58f63;
+  --text-muted: #6b5444;
+  --accent: #9a532a;
+  --accent-strong: #87451f;
   --accent-text: #fff9f2;
+  --accent-soft: rgba(154, 83, 42, 0.14);
+  --accent-soft-hover: rgba(154, 83, 42, 0.24);
+  --accent-glow: rgba(154, 83, 42, 0.28);
+  --accent-ring: rgba(154, 83, 42, 0.24);
+  --switch-track-off: rgba(112, 85, 65, 0.26);
+  --sparkle-rgb: 154, 83, 42;
   --shelf-top: #cfa987;
   --shelf-front: #b58b67;
   --shelf-edge: rgba(255, 249, 240, 0.55);
@@ -125,6 +152,7 @@
   --glass-highlight: rgba(255, 255, 255, 0.72);
   --mystery-bg: #c6b2a0;
   --mystery-stroke: rgba(112, 85, 65, 0.45);
+  --mystery-text: #3b2a20;
   --shadow-soft: 0 12px 28px rgba(95, 67, 42, 0.14);
   --shadow-bottle: 0 10px 18px rgba(102, 74, 48, 0.18);
 }
@@ -147,12 +175,19 @@
   --accent: #7fe4e6;
   --accent-strong: #a4f0f1;
   --accent-text: #102026;
+  --accent-soft: rgba(127, 228, 230, 0.16);
+  --accent-soft-hover: rgba(127, 228, 230, 0.26);
+  --accent-glow: rgba(127, 228, 230, 0.34);
+  --accent-ring: rgba(127, 228, 230, 0.25);
+  --switch-track-off: rgba(255, 255, 255, 0.16);
+  --sparkle-rgb: 154, 234, 240;
   --shelf-top: #372863;
   --shelf-front: #241944;
   --shelf-edge: rgba(127, 228, 230, 0.28);
   --glass-stroke: rgba(226, 248, 255, 0.68);
   --mystery-bg: #352762;
   --mystery-stroke: rgba(127, 228, 230, 0.48);
+  --mystery-text: #a4f0f1;
 }
 
 /* ==================== POTION COLOR PALETTES ==================== */

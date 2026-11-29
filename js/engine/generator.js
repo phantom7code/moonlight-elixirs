@@ -4,7 +4,15 @@
  */
 
 import { HANDCRAFTED_LEVELS, POTION_COLORS, getChapterForLevel, getTwistById } from './levels.js';
-import { cloneState, hasAnyValidMove, isBottleComplete, isBottleEmpty, isBottleLocked, isLevelWon } from './rules.js';
+import {
+  cloneState,
+  detectBoardTwists,
+  hasAnyValidMove,
+  isBottleComplete,
+  isBottleEmpty,
+  isBottleLocked,
+  isLevelWon,
+} from './rules.js';
 import { solveState } from './solver.js';
 
 const BLEND_RECIPES = [
@@ -876,18 +884,53 @@ function generateVerifiedBoard(spec, seed) {
     }
   }
 
-  // Last-resort guaranteed clean classic layout
-  const fallbackPool = shuffleInPlace(unitPool.slice(), rng);
-  const bottles = [];
-  let cursor = 0;
-  for (let i = 0; i < filledCount; i++) {
-    const cap = capacities[i];
-    bottles.push(makeEmptyBottle(i, cap, { layers: fallbackPool.slice(cursor, cursor + cap) }));
-    cursor += cap;
+  // Last-resort guaranteed mixed & solver-verified fallback
+  for (let shift = 0; shift < filledCount; shift++) {
+    const bottles = capacities.map((cap, idx) => makeEmptyBottle(idx, cap));
+    let bCursor = shift;
+    for (let u = 0; u < unitPool.length; u++) {
+      let placed = 0;
+      while (bottles[bCursor].layers.length >= bottles[bCursor].capacity && placed < filledCount) {
+        bCursor = (bCursor + 1) % filledCount;
+        placed++;
+      }
+      bottles[bCursor].layers.push(unitPool[u]);
+      bCursor = (bCursor + 1) % filledCount;
+    }
+    if (bottles.some((b) => isBottleComplete(b))) continue;
+    for (let e = 0; e < emptySpecs.length; e++) {
+      bottles.push(makeEmptyBottle(filledCount + e, emptySpecs[e].capacity, emptySpecs[e]));
+    }
+    const candidate = { bottles, extraAdded: 0, movesCount: 0 };
+    if (solveState(candidate, { maxNodes: Math.max(8000, maxNodes), weight: 2.6 }).solved) {
+      return candidate;
+    }
   }
-  for (let e = 0; e < emptySpecs.length; e++) {
-    bottles.push(makeEmptyBottle(filledCount + e, emptySpecs[e].capacity, emptySpecs[e]));
+
+  // Ultimate fallback with uniform capacity bottles & 2 plain empty flasks for guaranteed solvability
+  const fallbackCap = Math.max(4, Math.min(5, baseCap));
+  const fallbackCount = Math.max(2, Math.min(filledCount, POTION_COLORS.length));
+  const fallbackColors = [];
+  for (const col of regularColors) {
+    if (col && col !== 'starlight' && !fallbackColors.includes(col)) {
+      fallbackColors.push(col);
+      if (fallbackColors.length >= fallbackCount) break;
+    }
   }
+  for (const col of POTION_COLORS) {
+    if (fallbackColors.length >= fallbackCount) break;
+    if (!fallbackColors.includes(col)) fallbackColors.push(col);
+  }
+  const bottles = Array.from({ length: fallbackCount }, (_, idx) =>
+    makeEmptyBottle(idx, fallbackCap)
+  );
+  for (let layer = 0; layer < fallbackCap; layer++) {
+    for (let i = 0; i < fallbackCount; i++) {
+      bottles[i].layers.push(fallbackColors[(i + layer) % fallbackCount]);
+    }
+  }
+  bottles.push(makeEmptyBottle(fallbackCount, fallbackCap));
+  bottles.push(makeEmptyBottle(fallbackCount + 1, fallbackCap));
   return { bottles, extraAdded: 0, movesCount: 0 };
 }
 
@@ -918,6 +961,7 @@ export function generateCampaignLevel(levelNum, options = {}) {
   const spec = getCampaignSpec(levelNum, pureClassic);
   const seed = hashString(`moonlight-elixirs-v2-level-${levelNum}-${pureClassic ? 'classic' : 'magic'}`);
   const state = generateVerifiedBoard(spec, seed);
+  const hasActiveTwists = detectBoardTwists(state).length > 0;
 
   return {
     mode: 'journey',
@@ -925,9 +969,9 @@ export function generateCampaignLevel(levelNum, options = {}) {
     title: `Level ${levelNum}`,
     chapter: spec.chapter,
     subtitle: spec.subtitle || null,
-    twistBadge: spec.twistBadge,
-    introTwistId: spec.introTwistId || null,
-    isFinale: Boolean(spec.isFinale),
+    twistBadge: hasActiveTwists ? spec.twistBadge : null,
+    introTwistId: hasActiveTwists ? spec.introTwistId || null : null,
+    isFinale: Boolean(spec.isFinale && hasActiveTwists),
     state,
   };
 }
@@ -1007,13 +1051,15 @@ export function generateZenLevel(difficulty, sessionSeed = Date.now(), pureClass
     else if (spec.mysteryBottles) twistBadge = 'Mystery Mist';
   }
 
+  const hasActiveTwists = detectBoardTwists(state).length > 0;
+
   return {
     mode: 'zen',
     zenDifficulty: difficulty,
     title: spec.label,
     chapter: 'Zen Brewing',
     subtitle: null,
-    twistBadge,
+    twistBadge: hasActiveTwists ? twistBadge : null,
     introTwistId: null,
     state,
   };
@@ -1079,6 +1125,7 @@ export function generateDailyLevel(dateKey, pureClassic = false) {
   }
 
   const state = generateVerifiedBoard(spec, seed ^ 0x9e3779b9);
+  const hasActiveTwists = detectBoardTwists(state).length > 0;
 
   return {
     mode: 'daily',
@@ -1086,7 +1133,7 @@ export function generateDailyLevel(dateKey, pureClassic = false) {
     title: 'Daily Elixir',
     chapter: dateKey,
     subtitle: null,
-    twistBadge,
+    twistBadge: hasActiveTwists ? twistBadge : null,
     introTwistId: null,
     state,
   };
@@ -1103,7 +1150,15 @@ export function safeShuffleState(state) {
   const pool = [];
   for (let i = 0; i < state.bottles.length; i++) {
     const b = state.bottles[i];
-    if (isBottleLocked(b) || isBottleEmpty(b) || isBottleComplete(b) || b.pourOnly || b.recipe || b.blend) {
+    if (
+      isBottleLocked(b) ||
+      isBottleEmpty(b) ||
+      isBottleComplete(b) ||
+      b.pourOnly ||
+      b.recipe ||
+      b.blend ||
+      b.targetColor
+    ) {
       continue;
     }
     eligibleIndices.push(i);

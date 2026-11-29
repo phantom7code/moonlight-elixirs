@@ -3,7 +3,8 @@
  */
 
 const CACHE_PREFIX = 'moonlight-elixirs-';
-const CACHE_NAME = `${CACHE_PREFIX}v14`;
+const CACHE_NAME = `${CACHE_PREFIX}v15`;
+const FETCH_TIMEOUT_MS = 2500;
 
 const CORE_ASSETS = [
   './',
@@ -16,6 +17,7 @@ const CORE_ASSETS = [
   './js/engine/solver.js',
   './js/engine/levels.js',
   './js/engine/generator.js',
+  './js/engine/worker.js',
   './js/audio/sound.js',
   './js/ui/renderer.js',
   './js/ui/app.js',
@@ -24,6 +26,15 @@ const CORE_ASSETS = [
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
 ];
+
+function fetchWithTimeout(request, timeoutMs = FETCH_TIMEOUT_MS) {
+  if (typeof AbortController !== 'function') {
+    return fetch(request);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(request, { signal: controller.signal }).finally(() => clearTimeout(timer));
+}
 
 let cachedCorePaths = null;
 function getCoreAssetPaths() {
@@ -76,7 +87,7 @@ self.addEventListener('fetch', (event) => {
   const corePaths = getCoreAssetPaths();
 
   event.respondWith(
-    fetch(event.request)
+    fetchWithTimeout(event.request)
       .then((response) => {
         if (response && response.ok && response.type === 'basic') {
           if (corePaths.has(url.pathname) && url.search === '') {

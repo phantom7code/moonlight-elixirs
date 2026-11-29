@@ -2,11 +2,12 @@
  * Moonlight Elixirs — Crisp SVG Potion Flask Renderer, Pour Animator & Sparkle Particle Canvas
  */
 
-import { ALCHEMY_SYMBOLS, COLOR_LABELS } from '../engine/levels.js';
+import { COLOR_LABELS } from '../engine/levels.js';
 import { isBottleComplete, isBottleLocked, isLayerHidden } from '../engine/rules.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const UNLOCKABLE_STYLES = new Set(['apothecary', 'vial', 'decanter', 'jar', 'crescent']);
+const LIGHT_POTION_COLORS = new Set(['gold', 'mint', 'teal', 'rose', 'amber', 'sapphire', 'starlight']);
 const SAFE_COLOR_RE = /^[a-z]+$/;
 
 function own(obj, key, fallback = '') {
@@ -15,6 +16,118 @@ function own(obj, key, fallback = '') {
 
 function safeColor(colorId) {
   return typeof colorId === 'string' && SAFE_COLOR_RE.test(colorId) ? colorId : 'ruby';
+}
+
+function getSymbolStyle(colorId) {
+  if (colorId === 'starlight') {
+    return { fill: '#2b2148', halo: 'rgba(255, 255, 255, 0.55)' };
+  }
+  if (LIGHT_POTION_COLORS.has(colorId)) {
+    return { fill: '#1c1426', halo: 'rgba(255, 255, 255, 0.45)' };
+  }
+  return { fill: '#ffffff', halo: 'rgba(14, 10, 24, 0.65)' };
+}
+
+function createAlchemySymbolNode(colorId, x, y, size = 12, extraClass = 'liquid-symbol', dataIndex = null) {
+  const { fill, halo } = getSymbolStyle(colorId);
+  const scale = (size / 12).toFixed(3);
+  const attrs = {
+    class: extraClass,
+    transform: `translate(${x}, ${y}) scale(${scale})`,
+    fill,
+    stroke: halo,
+    'stroke-width': '2',
+    'paint-order': 'stroke',
+    'stroke-linejoin': 'round',
+    'stroke-linecap': 'round',
+  };
+  if (dataIndex !== null) attrs['data-layer-index'] = dataIndex;
+  const g = el('g', attrs);
+
+  switch (colorId) {
+    case 'ruby':
+      g.appendChild(
+        el('path', {
+          d: 'M0 4.6 C-3.6 2 -5.4 -0.4 -5.4 -2.3 A2.9 2.9 0 0 1 0 -3.2 A2.9 2.9 0 0 1 5.4 -2.3 C5.4 -0.4 3.6 2 0 4.6 Z',
+        })
+      );
+      break;
+    case 'sapphire':
+      g.appendChild(el('polygon', { points: '0,-5.4 4.5,0 0,5.4 -4.5,0' }));
+      break;
+    case 'emerald':
+      g.appendChild(el('circle', { cx: 0, cy: -2.4, r: 2.2 }));
+      g.appendChild(el('circle', { cx: -2.3, cy: 1.0, r: 2.1 }));
+      g.appendChild(el('circle', { cx: 2.3, cy: 1.0, r: 2.1 }));
+      g.appendChild(el('path', { d: 'M-0.8 1.6 L0.8 1.6 L1.3 5.2 L-1.3 5.2 Z' }));
+      break;
+    case 'amber':
+      g.appendChild(el('circle', { cx: 0, cy: 0, r: 2.4 }));
+      g.appendChild(
+        el('path', {
+          d: 'M0 -5.6 L0.9 -3.3 L-0.9 -3.3 Z M0 5.6 L0.9 3.3 L-0.9 3.3 Z M-5.6 0 L-3.3 -0.9 L-3.3 0.9 Z M5.6 0 L3.3 -0.9 L3.3 0.9 Z M-4.0 -4.0 L-1.9 -2.8 L-2.8 -1.9 Z M4.0 -4.0 L2.8 -1.9 L1.9 -2.8 Z M-4.0 4.0 L-2.8 1.9 L-1.9 2.8 Z M4.0 4.0 L1.9 2.8 L2.8 1.9 Z',
+        })
+      );
+      break;
+    case 'amethyst':
+      g.appendChild(
+        el('path', {
+          d: 'M1.8 -5.1 A5.1 5.1 0 1 0 4.8 3.2 A4.1 4.1 0 1 1 1.8 -5.1 Z',
+        })
+      );
+      break;
+    case 'teal':
+      g.appendChild(
+        el('path', {
+          d: 'M-5.2 -2.2 Q-2.6 -4.2 0 -2.2 T5.2 -2.2 L5.2 -0.6 Q2.6 -2.6 0 -0.6 T-5.2 -0.6 Z M-5.2 1.4 Q-2.6 -0.6 0 1.4 T5.2 1.4 L5.2 3.0 Q2.6 1.0 0 3.0 T-5.2 3.0 Z',
+        })
+      );
+      break;
+    case 'rose':
+      g.appendChild(el('circle', { cx: 0, cy: -2.8, r: 1.9 }));
+      g.appendChild(el('circle', { cx: 2.66, cy: -0.86, r: 1.9 }));
+      g.appendChild(el('circle', { cx: 1.65, cy: 2.26, r: 1.9 }));
+      g.appendChild(el('circle', { cx: -1.65, cy: 2.26, r: 1.9 }));
+      g.appendChild(el('circle', { cx: -2.66, cy: -0.86, r: 1.9 }));
+      break;
+    case 'coral':
+      g.appendChild(el('polygon', { points: '0,-4.9 4.9,4.1 -4.9,4.1' }));
+      break;
+    case 'indigo':
+      g.appendChild(
+        el('path', {
+          d: 'M0 -5.5 L1.45 -1.45 L5.5 0 L1.45 1.45 L0 5.5 L-1.45 1.45 L-5.5 0 L-1.45 -1.45 Z',
+        })
+      );
+      break;
+    case 'mint':
+      g.appendChild(
+        el('path', {
+          d: 'M0 -5.2 L2.0 -2.9 L0 -0.6 L-2.0 -2.9 Z M0 0.6 L2.0 2.9 L0 5.2 L-2.0 2.9 Z M-2.9 -2.0 L-0.6 0 L-2.9 2.0 L-5.2 0 Z M2.9 -2.0 L5.2 0 L2.9 2.0 L0.6 0 Z',
+        })
+      );
+      break;
+    case 'plum':
+      g.appendChild(el('circle', { cx: 0, cy: 0, r: 4.1 }));
+      break;
+    case 'gold':
+      g.appendChild(
+        el('polygon', {
+          points: '0,-5.3 1.45,-1.75 5.25,-1.55 2.2,0.85 3.25,4.6 0,2.45 -3.25,4.6 -2.2,0.85 -5.25,-1.55 -1.45,-1.75',
+        })
+      );
+      break;
+    case 'starlight':
+    default:
+      g.appendChild(
+        el('path', {
+          d: 'M0 -5.4 L1.25 -1.25 L5.4 0 L1.25 1.25 L0 5.4 L-1.25 1.25 L-5.4 0 L-1.25 -1.25 Z',
+        })
+      );
+      break;
+  }
+
+  return g;
 }
 
 /**
@@ -33,6 +146,8 @@ const BOTTLE_SHAPES = {
     liquidBottomY: 204,
     ribbonY: 136,
     crestY: 64,
+    bandX: 11,
+    bandW: 78,
   },
   vial: {
     bodyPath:
@@ -45,6 +160,8 @@ const BOTTLE_SHAPES = {
     liquidBottomY: 204,
     ribbonY: 130,
     crestY: 54,
+    bandX: 23,
+    bandW: 54,
   },
   decanter: {
     bodyPath:
@@ -57,6 +174,8 @@ const BOTTLE_SHAPES = {
     liquidBottomY: 204,
     ribbonY: 140,
     crestY: 62,
+    bandX: 11,
+    bandW: 78,
   },
   jar: {
     bodyPath:
@@ -69,6 +188,8 @@ const BOTTLE_SHAPES = {
     liquidBottomY: 204,
     ribbonY: 138,
     crestY: 63,
+    bandX: 11,
+    bandW: 78,
   },
   crescent: {
     bodyPath:
@@ -81,6 +202,8 @@ const BOTTLE_SHAPES = {
     liquidBottomY: 204,
     ribbonY: 138,
     crestY: 63,
+    bandX: 11,
+    bandW: 78,
   },
   thimble: {
     bodyPath:
@@ -93,6 +216,8 @@ const BOTTLE_SHAPES = {
     liquidBottomY: 204,
     ribbonY: 164,
     crestY: 112,
+    bandX: 15,
+    bandW: 70,
   },
   cauldron: {
     bodyPath:
@@ -105,6 +230,8 @@ const BOTTLE_SHAPES = {
     liquidBottomY: 204,
     ribbonY: 146,
     crestY: 82,
+    bandX: 10,
+    bandW: 80,
   },
   vat: {
     viewBoxW: 148,
@@ -119,6 +246,8 @@ const BOTTLE_SHAPES = {
     liquidBottomY: 194,
     ribbonY: 130,
     crestY: 56,
+    bandX: 14,
+    bandW: 120,
     cradle: true,
   },
 };
@@ -155,7 +284,7 @@ export function computeLayoutMetrics(bottleCount, stageWidth, stageHeight, hasGi
 
   const stagePadV = 20;
   const shelfPadTop = safeH <= 460 ? 8 : 14;
-  const shelfPadBot = safeH <= 460 ? 12 : 16;
+  const shelfPadBot = safeH <= 460 ? 16 : 20;
   const rowPadV = shelfPadTop + shelfPadBot;
 
   const candidates = [1];
@@ -169,8 +298,8 @@ export function computeLayoutMetrics(bottleCount, stageWidth, stageHeight, hasGi
       rows === 1
         ? 0
         : rows === 2
-          ? Math.max(12, Math.min(34, Math.floor(safeH * 0.04)))
-          : Math.max(8, Math.min(22, Math.floor(safeH * 0.026)));
+          ? Math.max(22, Math.min(36, Math.floor(safeH * 0.045)))
+          : Math.max(12, Math.min(26, Math.floor(safeH * 0.03)));
 
     const effectiveCols = maxPerRow + (hasGiantVat ? 0.48 : 0);
     const gap = Math.max(6, Math.min(30, Math.floor(innerRowW / (maxPerRow * 5.2))));
@@ -358,24 +487,15 @@ function buildBottleSvg(bottle, idPrefix, options) {
         );
       }
 
+      const symSize = capacity >= 6 ? 10.5 : 12.5;
       if (colorId === 'starlight') {
-        const star = el('text', {
-          class: 'starlight-glyph',
-          'data-layer-index': i,
-          x: cx,
-          y: segTop + unitH / 2,
-        });
-        star.textContent = own(ALCHEMY_SYMBOLS, 'starlight', '✧');
-        liqGroup.appendChild(star);
+        liqGroup.appendChild(
+          createAlchemySymbolNode('starlight', cx, segTop + unitH / 2, symSize, 'starlight-glyph', i)
+        );
       } else if (showSymbols) {
-        const sym = el('text', {
-          class: 'liquid-symbol',
-          'data-layer-index': i,
-          x: cx,
-          y: segTop + unitH / 2,
-        });
-        sym.textContent = own(ALCHEMY_SYMBOLS, colorId, '•');
-        liqGroup.appendChild(sym);
+        liqGroup.appendChild(
+          createAlchemySymbolNode(safeCol, cx, segTop + unitH / 2, symSize, 'liquid-symbol', i)
+        );
       }
     }
   }
@@ -531,22 +651,38 @@ function buildBottleSvg(bottle, idPrefix, options) {
       const isNext = i === bottle.layers.length;
       const rColor = safeColor(bottle.recipe[i]);
 
+      if (filled) {
+        // Place subtle completed check dot near right edge so center liquid symbol stays unobstructed
+        recipeGroup.appendChild(
+          el('circle', {
+            cx: cx + 26,
+            cy: yMid,
+            r: 3.2,
+            fill: `var(--p-${rColor})`,
+            stroke: '#ffffff',
+            'stroke-width': '1.2',
+            opacity: '0.88',
+          })
+        );
+        continue;
+      }
+
       recipeGroup.appendChild(
         el('circle', {
-          cx: 50,
+          cx,
           cy: yMid,
           r: isNext ? 8.5 : 6.5,
           fill: `var(--p-${rColor})`,
-          stroke: filled ? '#ffffff' : isNext ? 'var(--accent-strong)' : 'rgba(255,255,255,0.62)',
+          stroke: isNext ? 'var(--accent-strong)' : 'rgba(255,255,255,0.62)',
           'stroke-width': isNext ? 2.4 : 1.5,
-          opacity: filled ? '0.32' : '0.96',
+          opacity: '0.96',
         })
       );
 
       if (isNext) {
         recipeGroup.appendChild(
           el('circle', {
-            cx: 50,
+            cx,
             cy: yMid,
             r: 11.5,
             fill: 'none',
@@ -557,61 +693,61 @@ function buildBottleSvg(bottle, idPrefix, options) {
         );
       }
 
-      if (showSymbols && !filled) {
-        const sym = el('text', {
-          x: 50,
-          y: yMid + 0.5,
-          fill: '#ffffff',
-          'font-size': isNext ? '9' : '7.5',
-          'font-weight': '700',
-          'text-anchor': 'middle',
-          'dominant-baseline': 'central',
-        });
-        sym.textContent = own(ALCHEMY_SYMBOLS, rColor, '');
-        recipeGroup.appendChild(sym);
+      if (showSymbols) {
+        recipeGroup.appendChild(
+          createAlchemySymbolNode(rColor, cx, yMid, isNext ? 9.5 : 7.8, 'recipe-symbol')
+        );
       }
     }
     svg.appendChild(recipeGroup);
   }
 
-  // 5. Elixir Blending Cauldron ingredient tracker badge
+  // 5. Elixir Blending Cauldron ingredient tracker badge (positioned in collar above layers)
   if (bottle.blend && !bottle.blend.brewed) {
     const [cA, cB] = bottle.blend.colors;
     const countA = bottle.layers.filter((c) => c === cA).length;
     const countB = bottle.layers.filter((c) => c === cB).length;
     const badge = el('g', { class: 'cauldron-badge' });
+    const badgeY = 66;
+    const pipY = badgeY + 12;
 
     badge.appendChild(
       el('rect', {
-        x: 17,
-        y: 124,
-        width: 66,
+        x: 12,
+        y: badgeY,
+        width: 76,
         height: 24,
         rx: 12,
-        fill: 'rgba(20, 15, 32, 0.88)',
+        fill: 'rgba(20, 15, 32, 0.90)',
         stroke: 'var(--accent)',
         'stroke-width': '1.5',
       })
     );
 
     const pips = [
-      { x: 28, color: cA, lit: countA >= 1 },
-      { x: 40, color: cA, lit: countA >= 2 },
-      { x: 60, color: cB, lit: countB >= 1 },
-      { x: 72, color: cB, lit: countB >= 2 },
+      { x: 23, color: cA, lit: countA >= 1 },
+      { x: 38, color: cA, lit: countA >= 2 },
+      { x: 62, color: cB, lit: countB >= 1 },
+      { x: 77, color: cB, lit: countB >= 2 },
     ];
     for (const p of pips) {
+      const safePCol = safeColor(p.color);
       badge.appendChild(
         el('circle', {
           cx: p.x,
-          cy: 136,
-          r: 4.8,
-          fill: `var(--p-${safeColor(p.color)})`,
-          opacity: p.lit ? '1' : '0.35',
-          stroke: p.lit ? '#ffffff' : 'rgba(255,255,255,0.45)',
-          'stroke-width': p.lit ? '1.5' : '0.8',
+          cy: pipY,
+          r: 6.0,
+          fill: `var(--p-${safePCol})`,
+          opacity: p.lit ? '1' : '0.42',
+          stroke: p.lit ? '#ffffff' : 'rgba(255,255,255,0.5)',
+          'stroke-width': p.lit ? '1.5' : '0.9',
         })
       );
+      if (showSymbols) {
+        badge.appendChild(
+          createAlchemySymbolNode(safePCol, p.x, pipY, 7.6, 'cauldron-pip-symbol')
+        );
+      }
     }
     svg.appendChild(badge);
   }
@@ -642,47 +778,35 @@ function buildBottleSvg(bottle, idPrefix, options) {
       })
     );
     if (showSymbols) {
-      const sym = el('text', {
-        x: cx,
-        y: cy + 0.5,
-        fill: '#fff',
-        'font-size': bottle.pourOnly ? '9.5' : '8.5',
-        'font-weight': '700',
-        'text-anchor': 'middle',
-        'dominant-baseline': 'central',
-      });
-      sym.textContent = own(ALCHEMY_SYMBOLS, safeTarget, '');
-      crest.appendChild(sym);
+      crest.appendChild(
+        createAlchemySymbolNode(safeTarget, cx, cy, bottle.pourOnly ? 9.5 : 8.2, 'crest-symbol')
+      );
     }
     svg.appendChild(crest);
   }
 
   // Subtle downward pour-in cue on an empty Grand Vat
   if (bottle.pourOnly && bottle.layers.length === 0) {
-    const cue = el('text', {
+    const cue = el('path', {
       class: 'vat-pour-cue',
-      x: cx,
-      y: 126,
+      d: `M${cx - 7} 118 L${cx} 127 L${cx + 7} 118 Z`,
       fill: 'var(--accent)',
-      'font-size': '18',
-      'font-weight': '700',
-      'text-anchor': 'middle',
-      'dominant-baseline': 'central',
       opacity: '0.68',
     });
-    cue.textContent = '▾';
     svg.appendChild(cue);
   }
 
   // 7. Locks & Seals (Ribboned/Corked, Color-Keyed Seal, or Melting Frost Runes)
+  const bandX = shape.bandX ?? 11;
+  const bandW = shape.bandW ?? 78;
   if (bottle.locked) {
     const rib = el('g', { class: 'ribbon-group' });
     const ry = shape.ribbonY;
     rib.appendChild(
       el('rect', {
-        x: 11,
+        x: bandX,
         y: ry - 9,
-        width: 78,
+        width: bandW,
         height: 18,
         rx: 5,
         fill: '#8e2c48',
@@ -692,7 +816,7 @@ function buildBottleSvg(bottle, idPrefix, options) {
     );
     rib.appendChild(
       el('circle', {
-        cx: 50,
+        cx,
         cy: ry,
         r: 12,
         fill: '#b5385a',
@@ -700,16 +824,12 @@ function buildBottleSvg(bottle, idPrefix, options) {
         'stroke-width': '2',
       })
     );
-    const seal = el('text', {
-      x: 50,
-      y: ry + 0.5,
-      fill: '#fce4a6',
-      'font-size': '11',
-      'text-anchor': 'middle',
-      'dominant-baseline': 'central',
-    });
-    seal.textContent = '✦';
-    rib.appendChild(seal);
+    rib.appendChild(
+      el('path', {
+        d: `M${cx} ${ry - 5.5} L${cx + 1.4} ${ry - 1.4} L${cx + 5.5} ${ry} L${cx + 1.4} ${ry + 1.4} L${cx} ${ry + 5.5} L${cx - 1.4} ${ry + 1.4} L${cx - 5.5} ${ry} L${cx - 1.4} ${ry - 1.4} Z`,
+        fill: '#fce4a6',
+      })
+    );
     svg.appendChild(rib);
   } else if (bottle.lockedByColor) {
     const safeLockCol = safeColor(bottle.lockedByColor);
@@ -717,9 +837,9 @@ function buildBottleSvg(bottle, idPrefix, options) {
     const ry = shape.ribbonY;
     sealGroup.appendChild(
       el('rect', {
-        x: 11,
+        x: bandX,
         y: ry - 9,
-        width: 78,
+        width: bandW,
         height: 18,
         rx: 5,
         fill: '#261d34',
@@ -729,7 +849,7 @@ function buildBottleSvg(bottle, idPrefix, options) {
     );
     sealGroup.appendChild(
       el('circle', {
-        cx: 50,
+        cx,
         cy: ry,
         r: 12,
         fill: '#261d34',
@@ -739,29 +859,21 @@ function buildBottleSvg(bottle, idPrefix, options) {
     );
     sealGroup.appendChild(
       el('circle', {
-        cx: 50,
+        cx,
         cy: ry,
         r: 7,
         fill: `var(--p-${safeLockCol})`,
       })
     );
     if (showSymbols) {
-      const sym = el('text', {
-        x: 50,
-        y: ry + 0.5,
-        fill: '#ffffff',
-        'font-size': '8.5',
-        'font-weight': '700',
-        'text-anchor': 'middle',
-        'dominant-baseline': 'central',
-      });
-      sym.textContent = own(ALCHEMY_SYMBOLS, safeLockCol, '');
-      sealGroup.appendChild(sym);
+      sealGroup.appendChild(createAlchemySymbolNode(safeLockCol, cx, ry, 8.2, 'seal-symbol'));
     }
     svg.appendChild(sealGroup);
   } else if (bottle.frostMoves && bottle.frostMoves > 0) {
     const frostGroup = el('g', { class: 'frost-group' });
     const ry = shape.ribbonY;
+    const frostX = Math.max(bandX, cx - Math.min(bandW, 64) / 2);
+    const frostW = Math.min(bandW, 64);
     frostGroup.appendChild(
       el('path', {
         d: shape.bodyPath,
@@ -772,31 +884,102 @@ function buildBottleSvg(bottle, idPrefix, options) {
     );
     frostGroup.appendChild(
       el('rect', {
-        x: 12,
+        x: frostX,
         y: ry - 12,
-        width: 76,
+        width: frostW,
         height: 24,
         rx: 8,
-        fill: 'rgba(182, 234, 255, 0.92)',
+        fill: 'rgba(182, 234, 255, 0.94)',
         stroke: '#ffffff',
         'stroke-width': '1.8',
       })
     );
+    const flakeX = cx - 9;
+    frostGroup.appendChild(
+      el('path', {
+        d: `M${flakeX} ${ry - 5} L${flakeX} ${ry + 5} M${flakeX - 4.3} ${ry - 2.5} L${flakeX + 4.3} ${ry + 2.5} M${flakeX - 4.3} ${ry + 2.5} L${flakeX + 4.3} ${ry - 2.5}`,
+        fill: 'none',
+        stroke: '#133b56',
+        'stroke-width': '1.7',
+        'stroke-linecap': 'round',
+      })
+    );
     const fText = el('text', {
-      x: 50,
-      y: ry + 1,
+      x: cx + 7,
+      y: ry + 0.5,
       fill: '#133b56',
       'font-size': '13',
       'font-weight': '800',
       'text-anchor': 'middle',
       'dominant-baseline': 'central',
     });
-    fText.textContent = `❄ ${bottle.frostMoves}`;
+    fText.textContent = String(bottle.frostMoves);
     frostGroup.appendChild(fText);
     svg.appendChild(frostGroup);
   }
 
   return svg;
+}
+
+function buildBottleAriaLabel(bottle, idx, complete, locked) {
+  const cap = Math.max(1, Math.min(16, Math.floor(Number(bottle.capacity) || 4)));
+  const parts = [`Flask ${idx + 1}`];
+
+  if (bottle.pourOnly) {
+    const targetName = bottle.targetColor ? own(COLOR_LABELS, bottle.targetColor, bottle.targetColor) : 'matching';
+    parts.push(`Grand Vat, only accepts ${targetName}`);
+  } else if (bottle.stagingOnly) {
+    parts.push('2-unit tasting cup');
+  } else if (bottle.recipe) {
+    if (!complete && bottle.layers.length < bottle.recipe.length) {
+      const nextName = own(COLOR_LABELS, bottle.recipe[bottle.layers.length], bottle.recipe[bottle.layers.length]);
+      parts.push(`Recipe flask, needs ${nextName} next`);
+    } else {
+      parts.push('Recipe flask');
+    }
+  } else if (bottle.blend) {
+    if (bottle.blend.brewed) {
+      const resName = own(COLOR_LABELS, bottle.blend.result, bottle.blend.result);
+      parts.push(`Brewed ${resName} Cauldron`);
+    } else {
+      const [cA, cB] = bottle.blend.colors;
+      parts.push(`Blending Cauldron for ${own(COLOR_LABELS, cA, cA)} and ${own(COLOR_LABELS, cB, cB)}`);
+    }
+  } else if (bottle.targetColor) {
+    const targetName = own(COLOR_LABELS, bottle.targetColor, bottle.targetColor);
+    parts.push(`Crested with ${targetName}`);
+  }
+
+  if (locked) {
+    if (bottle.lockedByColor) {
+      parts.push(`sealed by ${own(COLOR_LABELS, bottle.lockedByColor, bottle.lockedByColor)} gemstone`);
+    } else if (bottle.frostMoves > 0) {
+      parts.push(`frozen, ${bottle.frostMoves} ${bottle.frostMoves === 1 ? 'pour' : 'pours'} to thaw`);
+    } else if (bottle.layers.length === 0) {
+      parts.push('corked empty reserve');
+    } else {
+      parts.push('sealed by velvet ribbon');
+    }
+  } else if (complete) {
+    parts.push('completed');
+  }
+
+  if (bottle.layers.length === 0) {
+    parts.push(`empty, capacity ${cap}`);
+  } else {
+    const layerNames = [];
+    for (let i = bottle.layers.length - 1; i >= 0; i--) {
+      if (isLayerHidden(bottle, i)) {
+        layerNames.push('hidden');
+      } else {
+        layerNames.push(own(COLOR_LABELS, bottle.layers[i], bottle.layers[i]));
+      }
+    }
+    parts.push(`top to bottom: ${layerNames.join(', ')}`);
+    parts.push(`${bottle.layers.length} of ${cap} filled`);
+  }
+
+  return parts.join(', ');
 }
 
 /**
@@ -807,15 +990,13 @@ export function createBottleElement(bottle, idx, options) {
   const complete = isBottleComplete(bottle);
   const locked = isBottleLocked(bottle);
 
-  const slot = document.createElement('div');
+  const slot = document.createElement('button');
+  slot.type = 'button';
   slot.className = 'bottle-slot';
   slot.dataset.index = String(idx);
-  slot.setAttribute('role', 'button');
-  slot.setAttribute('tabindex', '0');
-  slot.setAttribute(
-    'aria-label',
-    `Flask ${idx + 1}, ${locked ? 'sealed' : complete ? 'completed' : `${bottle.layers.length} of ${bottle.capacity} filled`}`
-  );
+  slot.setAttribute('aria-label', buildBottleAriaLabel(bottle, idx, complete, locked));
+  slot.setAttribute('aria-pressed', selected ? 'true' : 'false');
+  slot.setAttribute('aria-disabled', complete || locked ? 'true' : 'false');
 
   if (selected) slot.classList.add('selected');
   if (complete) slot.classList.add('completed');
@@ -825,7 +1006,9 @@ export function createBottleElement(bottle, idx, options) {
   if (bottle.pourOnly) slot.classList.add('giant-vat');
   if (bottle.recipe) slot.classList.add('recipe-flask');
   if (bottle.blend) slot.classList.add('cauldron-flask');
+  if (hasVariableCap) slot.classList.add('variable-cap');
   if (bottle.capacity === 3) slot.classList.add('cap-3');
+  if (bottle.capacity === 4) slot.classList.add('cap-4');
   if (bottle.capacity === 5) slot.classList.add('cap-5');
   if (bottle.capacity === 6) slot.classList.add('cap-6');
   if (hintRole === 'source') slot.classList.add('hint-source');
@@ -928,11 +1111,16 @@ export function updateBottleSlotVisual(slot, bottle, idx, options) {
     slot.style.transform = preserveTransform;
   }
   slot.setAttribute('aria-label', fresh.getAttribute('aria-label'));
+  slot.setAttribute('aria-pressed', fresh.getAttribute('aria-pressed'));
+  slot.setAttribute('aria-disabled', fresh.getAttribute('aria-disabled'));
   slot.replaceChildren(...fresh.childNodes);
 
   if (!wasCompleted && nowCompleted) {
+    void slot.offsetWidth;
     requestAnimationFrame(() => {
-      slot.classList.add('completed');
+      requestAnimationFrame(() => {
+        slot.classList.add('completed');
+      });
     });
   }
 }
@@ -1034,6 +1222,17 @@ export function animatePourSequence(params) {
       return;
     }
 
+    const reducedMotion =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) {
+      try {
+        if (onPourStart) onPourStart();
+      } catch (_) {}
+      addTimer(() => finish(true), 120);
+      return;
+    }
+
     try {
       const srcShape = getEffectiveBottleShape(srcBottle, styleId);
       const dstShape = getEffectiveBottleShape(dstBottle, styleId);
@@ -1066,9 +1265,13 @@ export function animatePourSequence(params) {
       let pourFromRight = srcRestRect.left >= dstRect.left;
       const neededSideSpace = srcRestRect.height * 0.88;
       if (pourFromRight && dstMouthX + neededSideSpace > window.innerWidth - 10) {
-        pourFromRight = false;
+        if (dstMouthX - neededSideSpace >= 10 || dstMouthX >= window.innerWidth - dstMouthX) {
+          pourFromRight = false;
+        }
       } else if (!pourFromRight && dstMouthX - neededSideSpace < 10) {
-        pourFromRight = true;
+        if (dstMouthX + neededSideSpace <= window.innerWidth - 10 || window.innerWidth - dstMouthX >= dstMouthX) {
+          pourFromRight = true;
+        }
       }
 
       // Position the pouring flask's mouth right beside/above the destination vessel's rim
@@ -1141,15 +1344,28 @@ export function animatePourSequence(params) {
 
           srcSlot.style.transition = 'none';
 
+          const srcStarGrad = srcSlot.querySelector('linearGradient[id$="-star"]');
+          const dstStarGrad = dstSlot.querySelector('linearGradient[id$="-star"]');
+          const srcPourFill =
+            colorId === 'starlight' && srcStarGrad ? `url(#${srcStarGrad.id})` : `var(--p-${safeCol})`;
+          const dstPourFill =
+            colorId === 'starlight' && dstStarGrad ? `url(#${dstStarGrad.id})` : `var(--p-${safeCol})`;
+          const pourHiFill =
+            colorId === 'starlight' ? 'var(--p-starlight-hi)' : `var(--p-${safeCol}-hi)`;
+
           const srcLiqGroup = srcSlot.querySelector('.liquid-group');
           if (srcLiqGroup) {
             for (let i = srcEndLen; i < srcStartLen; i++) {
               srcLiqGroup.querySelectorAll(`[data-layer-index="${i}"]`).forEach((n) => {
+                n.style.transition = 'none';
                 n.style.opacity = '0';
               });
             }
             const staticMen = srcLiqGroup.querySelector('.liquid-meniscus');
-            if (staticMen) staticMen.style.opacity = '0';
+            if (staticMen) {
+              staticMen.style.transition = 'none';
+              staticMen.style.opacity = '0';
+            }
 
             const neckW = Math.max(12, srcShape.rimRect.w * 0.42);
             srcNeckFlow = el('rect', {
@@ -1157,7 +1373,7 @@ export function animatePourSequence(params) {
               y: srcShape.rimRect.y,
               width: neckW,
               height: Math.max(4, srcStartTopY - srcShape.rimRect.y + 6),
-              fill: `var(--p-${safeCol})`,
+              fill: srcPourFill,
               opacity: '0.94',
             });
             srcDrainRect = el('rect', {
@@ -1165,14 +1381,14 @@ export function animatePourSequence(params) {
               y: srcStartTopY - 0.5,
               width: srcVbW - 8,
               height: Math.max(0, srcEndTopY - srcStartTopY + 1.4),
-              fill: `var(--p-${safeCol})`,
+              fill: srcPourFill,
             });
             srcLiveMeniscus = el('ellipse', {
               cx: srcVbW / 2,
               cy: srcStartTopY,
               rx: srcVbW * 0.38,
               ry: 4.5,
-              fill: `var(--p-${safeCol}-hi)`,
+              fill: pourHiFill,
               opacity: '0.75',
             });
 
@@ -1184,21 +1400,24 @@ export function animatePourSequence(params) {
           const dstLiqGroup = dstSlot.querySelector('.liquid-group');
           if (dstLiqGroup) {
             const oldMen = dstLiqGroup.querySelector('.liquid-meniscus');
-            if (oldMen) oldMen.style.opacity = '0';
+            if (oldMen) {
+              oldMen.style.transition = 'none';
+              oldMen.style.opacity = '0';
+            }
 
             dstRiseRect = el('rect', {
               x: 4,
               y: dstStartTopY,
               width: dstVbW - 8,
               height: 0,
-              fill: `var(--p-${safeCol})`,
+              fill: dstPourFill,
             });
             dstLiveMeniscus = el('ellipse', {
               cx: dstVbW / 2,
               cy: dstStartTopY,
               rx: dstVbW * 0.38,
               ry: 4.5,
-              fill: `var(--p-${safeCol}-hi)`,
+              fill: pourHiFill,
               opacity: '0.82',
             });
             dstRippleRing = el('ellipse', {
@@ -1375,11 +1594,62 @@ export class SparkleSystem {
     this.rafId = null;
     this.width = 0;
     this.height = 0;
+    this.themeColorRgb = '248, 224, 168';
+    this.reducedMotionQuery =
+      typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    this.reducedMotion = Boolean(this.reducedMotionQuery && this.reducedMotionQuery.matches);
+    this.isPaused = Boolean(document.hidden);
+
     this._onResize = this._resize.bind(this);
+    this._onVisibilityChange = () => {
+      this.isPaused = Boolean(document.hidden);
+      if (this.isPaused) {
+        this._stopLoop();
+      } else {
+        this._startLoop();
+      }
+    };
+    this._onMotionChange = () => {
+      this.reducedMotion = Boolean(this.reducedMotionQuery && this.reducedMotionQuery.matches);
+      if (this.reducedMotion) {
+        this.bursts = [];
+        this._stopLoop();
+        this.ctx.clearRect(0, 0, this.width, this.height);
+      } else {
+        this._startLoop();
+      }
+    };
+
     this._resize();
+    this.refreshTheme();
     window.addEventListener('resize', this._onResize);
+    document.addEventListener('visibilitychange', this._onVisibilityChange);
+    if (this.reducedMotionQuery) {
+      if (typeof this.reducedMotionQuery.addEventListener === 'function') {
+        this.reducedMotionQuery.addEventListener('change', this._onMotionChange);
+      } else if (typeof this.reducedMotionQuery.addListener === 'function') {
+        this.reducedMotionQuery.addListener(this._onMotionChange);
+      }
+    }
     this._initMotes();
-    this._loop();
+    this._startLoop();
+  }
+
+  refreshTheme() {
+    const val = getComputedStyle(document.documentElement).getPropertyValue('--sparkle-rgb').trim();
+    if (val) this.themeColorRgb = val;
+  }
+
+  _startLoop() {
+    if (this.rafId !== null || this.isPaused || this.reducedMotion) return;
+    this.rafId = requestAnimationFrame(() => this._loop());
+  }
+
+  _stopLoop() {
+    if (this.rafId !== null) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
   }
 
   _resize() {
@@ -1408,6 +1678,7 @@ export class SparkleSystem {
 
   /** Spawns golden celebration sparkles at (x, y) */
   burstAt(x, y, count = 22, colors = ['#f8d896', '#fce9bc', '#ffffff', '#b89cf7']) {
+    if (this.reducedMotion) return;
     for (let i = 0; i < count; i++) {
       const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
       const speed = 1.4 + Math.random() * 3.8;
@@ -1427,9 +1698,11 @@ export class SparkleSystem {
 
   /** Lush celebratory shower across the top of the screen on level win */
   celebrateWin() {
+    if (this.reducedMotion) return;
     const spots = [0.25, 0.5, 0.75];
     spots.forEach((ratio, idx) => {
       setTimeout(() => {
+        if (this.reducedMotion) return;
         this.burstAt(this.width * ratio, this.height * 0.34, 28, [
           '#f8d896',
           '#7ee4e6',
@@ -1442,6 +1715,9 @@ export class SparkleSystem {
   }
 
   _loop() {
+    this.rafId = null;
+    if (this.isPaused || this.reducedMotion) return;
+
     const ctx = this.ctx;
     ctx.clearRect(0, 0, this.width, this.height);
 
@@ -1457,7 +1733,7 @@ export class SparkleSystem {
       if (m.x > this.width + 10) m.x = -10;
 
       const alpha = 0.14 + 0.18 * (0.5 + 0.5 * Math.sin(m.phase));
-      ctx.fillStyle = `rgba(248, 224, 168, ${alpha.toFixed(3)})`;
+      ctx.fillStyle = `rgba(${this.themeColorRgb}, ${alpha.toFixed(3)})`;
       ctx.beginPath();
       ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
       ctx.fill();

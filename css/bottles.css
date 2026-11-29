@@ -1,6 +1,13 @@
 /* Moonlight Elixirs — Potion Flasks, Liquid Layers, Corks & Pouring Animations */
 
 .bottle-slot {
+  -webkit-appearance: none;
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: inherit;
   position: relative;
   z-index: 2;
   flex-shrink: 0;
@@ -23,7 +30,7 @@
 
 .bottle-slot.selected {
   transform: translateY(-24px) scale(1.04);
-  filter: drop-shadow(0 20px 26px rgba(243, 198, 119, 0.34));
+  filter: drop-shadow(0 20px 26px var(--accent-glow));
   z-index: 12;
 }
 
@@ -62,11 +69,11 @@
 @keyframes hintPulse {
   0%, 100% {
     transform: translateY(0);
-    filter: drop-shadow(0 0 10px rgba(243, 198, 119, 0.45));
+    filter: drop-shadow(0 0 10px var(--accent-glow));
   }
   50% {
     transform: translateY(-14px);
-    filter: drop-shadow(0 0 22px rgba(243, 198, 119, 0.92));
+    filter: drop-shadow(0 0 22px var(--accent-glow));
   }
 }
 
@@ -86,31 +93,15 @@
   filter: drop-shadow(var(--shadow-bottle));
 }
 
-/* Liquid layers smooth height/position transition */
-.liquid-segment {
-  transition: y 0.34s var(--ease-spring), height 0.34s var(--ease-spring), opacity 0.25s ease;
-}
-
-.liquid-meniscus {
-  transition: cy 0.34s var(--ease-spring), opacity 0.25s ease;
-}
-
 .liquid-symbol {
-  font-family: var(--font-ui);
-  font-weight: 700;
-  font-size: 13px;
-  fill: rgba(255, 255, 255, 0.9);
-  text-anchor: middle;
-  dominant-baseline: central;
   pointer-events: none;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
 }
 
 .mystery-q {
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 16px;
-  fill: var(--accent-strong);
+  fill: var(--mystery-text);
   text-anchor: middle;
   dominant-baseline: central;
   pointer-events: none;
@@ -131,31 +122,24 @@
 
 /* Completed gentle aura */
 .bottle-slot.completed .bottle-svg {
-  filter: drop-shadow(0 10px 22px rgba(243, 198, 119, 0.26));
+  filter: drop-shadow(0 10px 22px var(--accent-glow));
 }
 
 /* Starlight wildcard glyph */
 .starlight-glyph {
-  font-family: var(--font-ui);
-  font-weight: 700;
-  font-size: 13px;
-  fill: #4b3975;
-  text-anchor: middle;
-  dominant-baseline: central;
   pointer-events: none;
 }
 
 /* Frost seal runes */
 .frost-group {
   pointer-events: none;
-  transition: opacity 0.35s ease, transform 0.35s var(--ease-spring);
 }
 
 /* Special vessels subtle accent */
 .bottle-slot.recipe-flask .bottle-svg,
 .bottle-slot.cauldron-flask .bottle-svg,
 .bottle-slot.giant-vat .bottle-svg {
-  filter: drop-shadow(0 10px 20px rgba(243, 198, 119, 0.18));
+  filter: drop-shadow(0 10px 20px var(--accent-soft));
 }
 
 .bottle-slot.giant-vat {
@@ -167,21 +151,13 @@
   cursor: default;
 }
 
-.bottle-slot.cap-6 .liquid-symbol,
-.bottle-slot.cap-6 .mystery-q,
-.bottle-slot.cap-6 .starlight-glyph {
-  font-size: 11px;
+.bottle-slot.cap-6 .mystery-q {
+  font-size: 12px;
 }
 
 /* Ribboned / Sealed twist badge */
 .ribbon-group {
-  transition: opacity 0.38s ease, transform 0.38s var(--ease-spring);
-  transform-origin: center;
-}
-
-.bottle-slot.unlocking .ribbon-group {
-  opacity: 0;
-  transform: scale(1.22);
+  pointer-events: none;
 }
 
 /* Color-keyed gemstone badge */
@@ -238,20 +214,21 @@
   opacity: 0.78;
 }
 
-/* Short (3-unit) and Tall (5-unit) flask subtle proportions */
-.bottle-slot.cap-3 {
-  transform-origin: 50% 100%;
+/* Proportional aspect-preserving scaling on variable-capacity levels */
+.bottle-slot.variable-cap.cap-3 {
+  width: calc(var(--bottle-w, 86px) * 0.86);
+  height: calc(var(--bottle-h, 198px) * 0.86);
 }
 
-.bottle-slot.cap-5 .bottle-svg {
-  transform: scaleY(1.06);
-  transform-origin: 50% 100%;
+.bottle-slot.variable-cap.cap-4 {
+  width: calc(var(--bottle-w, 86px) * 0.93);
+  height: calc(var(--bottle-h, 198px) * 0.93);
 }
 
 /* Small capacity indicator pill on variable-capacity levels */
 .cap-pill {
   position: absolute;
-  bottom: -20px;
+  bottom: -15px;
   left: 50%;
   transform: translateX(-50%);
   font-size: 0.68rem;
@@ -262,4 +239,29 @@
   padding: 1px 6px;
   border-radius: 999px;
   pointer-events: none;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bottle-slot,
+  .bottle-cork {
+    transition-duration: 0.01ms !important;
+  }
+  .bottle-slot.invalid-shake {
+    animation: none;
+  }
+  .bottle-slot.hint-source {
+    animation: none;
+    outline: 2px solid var(--accent-strong);
+    outline-offset: 4px;
+    border-radius: 16px;
+    filter: drop-shadow(0 0 14px var(--accent-glow));
+  }
+  .bottle-slot.hint-target {
+    animation: none;
+    outline: 2px dashed #91e4e0;
+    outline-offset: 4px;
+    border-radius: 16px;
+    filter: drop-shadow(0 0 14px rgba(145, 228, 224, 0.7));
+  }
 }

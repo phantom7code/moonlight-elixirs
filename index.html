@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none';" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Moonlight Elixirs</title>
   <meta name="description" content="A relaxing, ad-free, timer-free magical apothecary potion sorting puzzle." />
 
@@ -15,6 +15,7 @@
 
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./assets/icons/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png" />
 
   <link rel="stylesheet" href="./css/tokens.css" />
@@ -25,15 +26,28 @@
   <div class="app-backdrop" aria-hidden="true"></div>
   <canvas id="sparkle-canvas" aria-hidden="true"></canvas>
 
-  <!-- Floating liquid stream overlay during pouring animations (per-pour groups spawned dynamically) -->
-  <svg id="pour-stream-overlay" class="pour-stream-overlay" aria-hidden="true"></svg>
-
   <main id="app-root" class="app-root">
     <!-- ==================== HOME SCREEN ==================== -->
     <section id="home-screen" class="screen home-screen active" aria-label="Home" aria-hidden="false">
       <div class="home-top-bar">
-        <button id="home-mute-btn" class="icon-btn" type="button" aria-label="Toggle Sound">🔊</button>
-        <button id="home-settings-btn" class="icon-btn" type="button" aria-label="Settings">⚙</button>
+        <button id="home-mute-btn" class="icon-btn" type="button" aria-label="Sound Effects: On — tap to mute" aria-pressed="false">
+          <svg class="ui-icon icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"></polygon>
+            <path d="M15.5 8.5a5 5 0 0 1 0 7"></path>
+            <path d="M19 5.5a9.5 9.5 0 0 1 0 13"></path>
+          </svg>
+          <svg class="ui-icon icon-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"></polygon>
+            <line x1="22" y1="9" x2="16" y2="15"></line>
+            <line x1="16" y1="9" x2="22" y2="15"></line>
+          </svg>
+        </button>
+        <button id="home-settings-btn" class="icon-btn" type="button" aria-label="Settings">
+          <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.78 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
       </div>
 
       <div class="home-center">
@@ -46,17 +60,31 @@
 
       <div class="home-nav-row">
         <button id="open-daily-btn" class="home-card-btn" type="button">
-          <span class="home-card-icon">☾</span>
+          <span class="home-card-icon" aria-hidden="true">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M20.4 14.8A8.5 8.5 0 0 1 9.2 3.6a.6.6 0 0 0-.77-.77A9.5 9.5 0 1 0 21.17 15.57a.6.6 0 0 0-.77-.77Z"></path>
+            </svg>
+          </span>
           <span class="home-card-label">Daily Elixir</span>
           <span id="home-daily-sub" class="home-card-sub">Fresh Brew Ready</span>
         </button>
         <button id="open-zen-btn" class="home-card-btn" type="button">
-          <span class="home-card-icon">✦</span>
+          <span class="home-card-icon" aria-hidden="true">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 2.5 14.3 9.7 21.5 12l-7.2 2.3L12 21.5l-2.3-7.2L2.5 12l7.2-2.3Z"></path>
+            </svg>
+          </span>
           <span class="home-card-label">Zen Brewing</span>
           <span class="home-card-sub">Free Play Anytime</span>
         </button>
         <button id="open-collection-btn" class="home-card-btn" type="button">
-          <span class="home-card-icon">⚗</span>
+          <span class="home-card-icon" aria-hidden="true">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 3h6"></path>
+              <path d="M10 3v5.2L4.8 17.6A2.2 2.2 0 0 0 6.7 21h10.6a2.2 2.2 0 0 0 1.9-3.4L14 8.2V3"></path>
+              <path d="M7.5 15h9"></path>
+            </svg>
+          </span>
           <span class="home-card-label">Collection</span>
           <span id="home-collection-sub" class="home-card-sub">Themes &amp; Flasks</span>
         </button>
@@ -67,48 +95,105 @@
     <section id="game-screen" class="screen game-screen" aria-label="Potion Shelf" inert aria-hidden="true">
       <header class="game-top-bar">
         <div class="game-top-left">
-          <button id="game-home-btn" class="icon-btn" type="button" aria-label="Return Home">⌂</button>
+          <button id="game-home-btn" class="icon-btn" type="button" aria-label="Return Home">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 10.5 12 3l9 7.5"></path>
+              <path d="M5.5 9.5V20a1 1 0 0 0 1 1H10v-5.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V21h3.5a1 1 0 0 0 1-1V9.5"></path>
+            </svg>
+          </button>
         </div>
 
         <div class="game-title-wrap">
-          <div id="game-level-title" class="game-level-title">Level 1</div>
+          <h1 id="game-level-title" class="game-level-title">Level 1</h1>
           <div id="game-chapter-sub" class="game-chapter-sub">First Brews</div>
         </div>
 
         <div class="game-top-right">
-          <button id="game-mute-btn" class="icon-btn" type="button" aria-label="Toggle Sound">🔊</button>
-          <button id="game-collection-btn" class="icon-btn" type="button" aria-label="Themes and Flasks">⚗</button>
-          <button id="game-settings-btn" class="icon-btn" type="button" aria-label="Settings">⚙</button>
+          <button id="game-mute-btn" class="icon-btn" type="button" aria-label="Sound Effects: On — tap to mute" aria-pressed="false">
+            <svg class="ui-icon icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"></polygon>
+              <path d="M15.5 8.5a5 5 0 0 1 0 7"></path>
+              <path d="M19 5.5a9.5 9.5 0 0 1 0 13"></path>
+            </svg>
+            <svg class="ui-icon icon-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"></polygon>
+              <line x1="22" y1="9" x2="16" y2="15"></line>
+              <line x1="16" y1="9" x2="22" y2="15"></line>
+            </svg>
+          </button>
+          <button id="game-collection-btn" class="icon-btn" type="button" aria-label="Themes and Flasks">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 3h6"></path>
+              <path d="M10 3v5.2L4.8 17.6A2.2 2.2 0 0 0 6.7 21h10.6a2.2 2.2 0 0 0 1.9-3.4L14 8.2V3"></path>
+              <path d="M7.5 15h9"></path>
+            </svg>
+          </button>
+          <button id="game-settings-btn" class="icon-btn" type="button" aria-label="Settings">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.78 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
         </div>
       </header>
 
       <div id="game-banner" class="game-banner hidden"></div>
 
-      <div id="board-stage" class="board-stage" aria-live="polite"></div>
+      <div id="board-stage" class="board-stage"></div>
 
-      <nav class="helper-dock" aria-label="Helper Tools">
+      <!-- Floating liquid stream overlay during pouring animations (per-pour groups spawned dynamically) -->
+      <svg id="pour-stream-overlay" class="pour-stream-overlay" aria-hidden="true"></svg>
+
+      <div class="helper-dock" role="toolbar" aria-label="Helper Tools">
         <button id="btn-undo" class="dock-btn" type="button" aria-label="Undo last pour">
-          <span class="dock-icon">↶</span>
+          <span class="dock-icon" aria-hidden="true">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 14 4 9l5-5"></path>
+              <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"></path>
+            </svg>
+          </span>
           <span class="dock-label">Undo</span>
         </button>
         <button id="btn-restart" class="dock-btn" type="button" aria-label="Restart level">
-          <span class="dock-icon">↻</span>
+          <span class="dock-icon" aria-hidden="true">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+              <path d="M3 3v5h5"></path>
+            </svg>
+          </span>
           <span class="dock-label">Restart</span>
         </button>
         <button id="btn-hint" class="dock-btn" type="button" aria-label="Gentle hint">
-          <span class="dock-icon">✧</span>
+          <span class="dock-icon" aria-hidden="true">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3 14 9l6 2-6 2-2 6-2-6-6-2 6-2Z"></path>
+            </svg>
+          </span>
           <span class="dock-label">Hint</span>
         </button>
         <button id="btn-shuffle" class="dock-btn" type="button" aria-label="Shuffle potions">
-          <span class="dock-icon">⇄</span>
+          <span class="dock-icon" aria-hidden="true">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M16 3h5v5"></path>
+              <path d="M4 20 21 3"></path>
+              <path d="M21 16v5h-5"></path>
+              <path d="M15 15 21 21"></path>
+              <path d="M4 4 9 9"></path>
+            </svg>
+          </span>
           <span class="dock-label">Shuffle</span>
         </button>
-        <button id="btn-extra" class="dock-btn" type="button" aria-label="Add spare empty flask">
-          <span class="dock-icon">＋</span>
+        <button id="btn-extra" class="dock-btn" type="button" aria-label="Add spare empty flask, 2 remaining">
+          <span class="dock-icon" aria-hidden="true">
+            <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19"></line>
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+          </span>
           <span class="dock-label">Flask</span>
-          <span id="extra-badge" class="dock-badge">+2</span>
+          <span id="extra-badge" class="dock-badge" aria-hidden="true">+2</span>
         </button>
-      </nav>
+      </div>
     </section>
   </main>
 
@@ -158,12 +243,12 @@
         <button class="icon-btn" type="button" data-close-modal aria-label="Close">✕</button>
       </div>
       <div class="modal-body">
-        <div class="tab-bar" role="tablist">
-          <button class="tab-btn active" type="button" data-tab="themes">Themes</button>
-          <button class="tab-btn" type="button" data-tab="bottles">Flasks</button>
-          <button class="tab-btn" type="button" data-tab="palettes">Palettes</button>
+        <div class="tab-bar" role="tablist" aria-label="Collection Categories">
+          <button id="tab-themes" class="tab-btn active" type="button" data-tab="themes" role="tab" aria-selected="true" aria-controls="collection-grid" tabindex="0">Themes</button>
+          <button id="tab-bottles" class="tab-btn" type="button" data-tab="bottles" role="tab" aria-selected="false" aria-controls="collection-grid" tabindex="-1">Flasks</button>
+          <button id="tab-palettes" class="tab-btn" type="button" data-tab="palettes" role="tab" aria-selected="false" aria-controls="collection-grid" tabindex="-1">Palettes</button>
         </div>
-        <div id="collection-grid" class="choice-grid"></div>
+        <div id="collection-grid" class="choice-grid" role="tabpanel" aria-labelledby="tab-themes"></div>
       </div>
     </div>
   </div>
@@ -181,19 +266,19 @@
         </p>
         <div class="zen-grid">
           <button class="choice-card" type="button" data-zen="breezy">
-            <div class="choice-name"><span>Breezy Brew</span><span>☁</span></div>
+            <div class="choice-name"><span>Breezy Brew</span><span class="choice-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H7a4.5 4.5 0 0 1-.4-9A5.5 5.5 0 0 1 17.3 8.6 4 4 0 0 1 17.5 19Z"></path></svg></span></div>
             <div class="choice-sub">5 colors · Pure, effortless calm</div>
           </button>
           <button class="choice-card" type="button" data-zen="relaxing">
-            <div class="choice-name"><span>Relaxing Pour</span><span>☾</span></div>
+            <div class="choice-name"><span>Relaxing Pour</span><span class="choice-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.4 14.8A8.5 8.5 0 0 1 9.2 3.6a.6.6 0 0 0-.77-.77A9.5 9.5 0 1 0 21.17 15.57a.6.6 0 0 0-.77-.77Z"></path></svg></span></div>
             <div class="choice-sub">7 colors · Cozy evening rhythm</div>
           </button>
           <button class="choice-card" type="button" data-zen="thoughtful">
-            <div class="choice-name"><span>Thoughtful Mix</span><span>✧</span></div>
+            <div class="choice-name"><span>Thoughtful Mix</span><span class="choice-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 14 9l6 2-6 2-2 6-2-6-6-2 6-2Z"></path></svg></span></div>
             <div class="choice-sub">9 colors · Gentle twists &amp; depth</div>
           </button>
           <button class="choice-card" type="button" data-zen="tricky">
-            <div class="choice-name"><span>Master Alchemy</span><span>⚗</span></div>
+            <div class="choice-name"><span>Master Alchemy</span><span class="choice-icon" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6"></path><path d="M10 3v5.2L4.8 17.6A2.2 2.2 0 0 0 6.7 21h10.6a2.2 2.2 0 0 0 1.9-3.4L14 8.2V3"></path><path d="M7.5 15h9"></path></svg></span></div>
             <div class="choice-sub">10–11 colors or 5u flasks · Deep challenge</div>
           </button>
         </div>
@@ -267,6 +352,16 @@
               <button id="btn-import-save" class="btn-secondary btn-backup" type="button">Restore</button>
             </div>
           </div>
+
+          <div id="backup-panel" class="backup-panel hidden">
+            <label for="backup-code-input" id="backup-panel-label" class="backup-panel-label">Progress Backup Code</label>
+            <textarea id="backup-code-input" class="backup-textarea" rows="3" spellcheck="false" autocomplete="off" placeholder="Paste your Moonlight Elixirs backup code here..."></textarea>
+            <div class="backup-panel-actions">
+              <button id="btn-backup-copy-confirm" class="btn-secondary btn-backup" type="button">Copy Code</button>
+              <button id="btn-backup-restore-confirm" class="btn-primary btn-backup-apply" type="button">Restore Code</button>
+              <button id="btn-backup-panel-close" class="btn-secondary btn-backup" type="button">Hide</button>
+            </div>
+          </div>
         </div>
 
         <footer class="settings-dedication">
@@ -278,7 +373,8 @@
     </div>
   </div>
 
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="sr-announcer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+  <div id="toast" class="toast" aria-hidden="true"></div>
 
   <script type="module" src="./js/ui/app.js"></script>
 </body>
