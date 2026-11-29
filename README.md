@@ -12,7 +12,7 @@ python tools/serve.py
 
 Then open `http://127.0.0.1:8080` in your browser.
 
-## Installing on Your Wife's iPad (Free & Offline Forever)
+## Installing
 
 iPad Safari installs full-screen offline PWAs from any HTTPS URL — no Apple Developer account required.
 
