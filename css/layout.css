@@ -1124,6 +1124,10 @@ body {
   font-size: 0.84rem;
 }
 
+.hidden {
+  display: none !important;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

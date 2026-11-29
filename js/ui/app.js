@@ -634,14 +634,14 @@ class MoonlightApp {
 
   _bindEvents() {
     // Keep iOS / iPadOS Web Audio alive across first gesture, lock screen, and app switches
-    const resumeAudio = () => sound.resumeIfNeeded();
+    const resumeAudio = () => sound.resumeIfNeeded(true);
     window.addEventListener('pointerdown', resumeAudio, { passive: true });
     window.addEventListener('touchend', resumeAudio, { passive: true });
     window.addEventListener('keydown', resumeAudio, { passive: true });
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) sound.resumeIfNeeded();
+      if (!document.hidden) sound.resumeIfNeeded(false);
     });
-    window.addEventListener('pageshow', resumeAudio);
+    window.addEventListener('pageshow', () => sound.resumeIfNeeded(false));
 
     // Home actions
     this.dom.homePlayBtn.addEventListener('click', () => this._startOrContinueJourney());
@@ -844,6 +844,10 @@ class MoonlightApp {
 
   _showScreen(which) {
     const isHome = which === 'home';
+    const hidingEl = isHome ? this.dom.gameScreen : this.dom.homeScreen;
+    if (hidingEl && document.activeElement instanceof HTMLElement && hidingEl.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
     this.lastFocusedElement = null;
     this.dom.homeScreen.classList.toggle('active', isHome);
     this.dom.homeScreen.inert = !isHome;
@@ -854,13 +858,21 @@ class MoonlightApp {
     this.dom.gameScreen.setAttribute('aria-hidden', isHome ? 'true' : 'false');
   }
 
+  _isElementVisible(node) {
+    if (!node || !node.isConnected) return false;
+    if (node.closest('[hidden], .hidden, [inert]')) return false;
+    const style = window.getComputedStyle(node);
+    if (style.display === 'none' || style.visibility === 'hidden') return false;
+    return node.getClientRects().length > 0;
+  }
+
   _getFocusableElements(container) {
     if (!container) return [];
     return Array.from(
       container.querySelectorAll(
         'button:not([disabled]):not([tabindex="-1"]), [href]:not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), select:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]):not([tabindex="-1"]), [tabindex]:not([tabindex="-1"])'
       )
-    ).filter((node) => node.offsetParent !== null);
+    ).filter((node) => this._isElementVisible(node));
   }
 
   _openModal(modalKey) {
@@ -874,27 +886,57 @@ class MoonlightApp {
     ) {
       this.lastFocusedElement = activeEl;
     }
-    this._closeAllModals(false);
     const el = this.dom[modalKey];
     if (!el) return;
+    this._closeAllModals(false, el);
     el.inert = false;
+    el.removeAttribute('inert');
     el.setAttribute('aria-hidden', 'false');
     el.classList.add('open');
+    void el.offsetWidth;
+
+    const card = el.querySelector('.modal-card') || el;
+    const focusFirst = () => {
+      if (!el.classList.contains('open')) return;
+      const target =
+        this._getFocusableElements(card)[0] ||
+        card.querySelector('button:not([disabled]):not([tabindex="-1"])');
+      if (target && typeof target.focus === 'function') {
+        target.focus({ preventScroll: true });
+      }
+    };
+
+    focusFirst();
+    if (
+      !el.contains(document.activeElement) &&
+      document.activeElement instanceof HTMLElement &&
+      this.dom.appRoot &&
+      this.dom.appRoot.contains(document.activeElement)
+    ) {
+      document.activeElement.blur();
+    }
     if (this.dom.appRoot) {
       this.dom.appRoot.inert = true;
       this.dom.appRoot.setAttribute('aria-hidden', 'true');
     }
     requestAnimationFrame(() => {
-      if (!el.classList.contains('open')) return;
-      const target = this._getFocusableElements(el)[0];
-      if (target && typeof target.focus === 'function') {
-        target.focus({ preventScroll: true });
+      if (el.classList.contains('open') && !el.contains(document.activeElement)) {
+        focusFirst();
       }
     });
+    setTimeout(() => {
+      if (el.classList.contains('open') && !el.contains(document.activeElement)) {
+        focusFirst();
+      }
+    }, 80);
   }
 
-  _closeAllModals(restoreFocus = true) {
+  _closeAllModals(restoreFocus = true, exceptEl = null) {
     document.querySelectorAll('.modal-backdrop').forEach((el) => {
+      if (el === exceptEl) return;
+      if (document.activeElement instanceof HTMLElement && el.contains(document.activeElement)) {
+        document.activeElement.blur();
+      }
       el.classList.remove('open');
       el.inert = true;
       el.setAttribute('aria-hidden', 'true');

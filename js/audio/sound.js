@@ -40,9 +40,10 @@ class SoundEngine {
     }
   }
 
-  resumeIfNeeded() {
+  resumeIfNeeded(allowCreate = true) {
     if (!this.sfxEnabled) return;
     if (this.ctx && this.ctx.state === 'running') return;
+    if (!this.ctx && !allowCreate) return;
     this.ensureContext();
   }
 
