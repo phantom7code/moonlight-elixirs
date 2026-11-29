@@ -4,7 +4,7 @@
  */
 
 import { HANDCRAFTED_LEVELS, POTION_COLORS, getChapterForLevel, getTwistById } from './levels.js';
-import { cloneState, isBottleComplete, isBottleEmpty, isBottleLocked, isLevelWon } from './rules.js';
+import { cloneState, hasAnyValidMove, isBottleComplete, isBottleEmpty, isBottleLocked, isLevelWon } from './rules.js';
 import { solveState } from './solver.js';
 
 const BLEND_RECIPES = [
@@ -160,7 +160,7 @@ const ENDLESS_FINALE_CYCLE = [
 ];
 
 function getFinalePreset(levelNum) {
-  if (CHAPTER_FINALE_SPECS[levelNum]) return CHAPTER_FINALE_SPECS[levelNum];
+  if (Object.hasOwn(CHAPTER_FINALE_SPECS, levelNum)) return CHAPTER_FINALE_SPECS[levelNum];
   if (levelNum >= 550 && levelNum % 50 === 0) {
     const idx = Math.floor((levelNum - 550) / 50) % ENDLESS_FINALE_CYCLE.length;
     return ENDLESS_FINALE_CYCLE[idx];
@@ -198,7 +198,7 @@ export function getCampaignSpec(levelNum, pureClassic = false) {
   let isFinale = false;
   let finaleBadge = null;
 
-  const debut = !pureClassic ? DEBUT_LEVEL_SPECS[levelNum] : null;
+  const debut = !pureClassic && Object.hasOwn(DEBUT_LEVEL_SPECS, levelNum) ? DEBUT_LEVEL_SPECS[levelNum] : null;
   const finale = !pureClassic && !debut ? getFinalePreset(levelNum) : null;
   const preset = debut || finale;
 
@@ -897,7 +897,7 @@ function generateVerifiedBoard(spec, seed) {
 export function generateCampaignLevel(levelNum, options = {}) {
   const pureClassic = Boolean(options.pureClassic);
 
-  if (HANDCRAFTED_LEVELS[levelNum]) {
+  if (Object.hasOwn(HANDCRAFTED_LEVELS, levelNum)) {
     const preset = HANDCRAFTED_LEVELS[levelNum];
     const bottles = preset.bottles.map((layers, idx) =>
       makeEmptyBottle(idx, 4, { layers: layers.slice() })
@@ -1130,6 +1130,14 @@ export function safeShuffleState(state) {
       if (Array.isArray(b.hiddenIndices) && b.hiddenIndices.length > 0) {
         b.hiddenIndices = b.hiddenIndices.filter((hi) => hi < b.layers.length - 1);
       }
+    }
+
+    if (
+      isLevelWon(candidate) ||
+      eligibleIndices.some((idx) => isBottleComplete(candidate.bottles[idx])) ||
+      !hasAnyValidMove(candidate)
+    ) {
+      continue;
     }
 
     const res = solveState(candidate, { maxNodes: 6000, weight: 2.6 });

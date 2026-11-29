@@ -3,6 +3,7 @@
 .bottle-slot {
   position: relative;
   z-index: 2;
+  flex-shrink: 0;
   width: var(--bottle-w, 86px);
   height: var(--bottle-h, 198px);
   display: flex;
@@ -12,6 +13,12 @@
   transform-origin: 50% 80%;
   transition: transform 0.28s var(--ease-spring), filter 0.25s ease;
   will-change: transform;
+}
+
+.bottle-slot:focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 4px;
+  border-radius: 16px;
 }
 
 .bottle-slot.selected {
@@ -179,6 +186,13 @@
 
 /* Color-keyed gemstone badge */
 .crest-badge {
+  pointer-events: none;
+}
+
+.vat-cradle,
+.recipe-guides,
+.cauldron-badge,
+.vat-pour-cue {
   pointer-events: none;
 }
 

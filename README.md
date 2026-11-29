@@ -23,7 +23,7 @@ iPad Safari installs full-screen offline PWAs from any HTTPS URL — no Apple De
 4. Wait ~1 minute for GitHub to show your live HTTPS link (e.g. `https://<your-username>.github.io/moonlight-elixirs/`).
 
 ### Add to iPad Home Screen
-1. Open that HTTPS link in **Safari** on her iPad.
+1. Open that HTTPS link in **Safari** on your device.
 2. Tap the **Share** button (square with an upward arrow in the top bar).
 3. Tap **Add to Home Screen** → confirm the name **Moonlight Elixirs** → tap **Add**.
 4. Open **Moonlight Elixirs** from the Home Screen icon! It launches full-screen like a native iPad app and works **100% offline** after the first load.

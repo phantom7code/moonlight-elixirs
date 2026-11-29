@@ -2,6 +2,7 @@
 <html lang="en" data-theme="candlelit-apothecary" data-palette="apothecary-gems">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none';" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Moonlight Elixirs</title>
   <meta name="description" content="A relaxing, ad-free, timer-free magical apothecary potion sorting puzzle." />
@@ -27,9 +28,9 @@
   <!-- Floating liquid stream overlay during pouring animations (per-pour groups spawned dynamically) -->
   <svg id="pour-stream-overlay" class="pour-stream-overlay" aria-hidden="true"></svg>
 
-  <main class="app-root">
+  <main id="app-root" class="app-root">
     <!-- ==================== HOME SCREEN ==================== -->
-    <section id="home-screen" class="screen home-screen active" aria-label="Home">
+    <section id="home-screen" class="screen home-screen active" aria-label="Home" aria-hidden="false">
       <div class="home-top-bar">
         <button id="home-mute-btn" class="icon-btn" type="button" aria-label="Toggle Sound">🔊</button>
         <button id="home-settings-btn" class="icon-btn" type="button" aria-label="Settings">⚙</button>
@@ -63,7 +64,7 @@
     </section>
 
     <!-- ==================== GAMEPLAY SCREEN ==================== -->
-    <section id="game-screen" class="screen game-screen" aria-label="Potion Shelf">
+    <section id="game-screen" class="screen game-screen" aria-label="Potion Shelf" inert aria-hidden="true">
       <header class="game-top-bar">
         <div class="game-top-left">
           <button id="game-home-btn" class="icon-btn" type="button" aria-label="Return Home">⌂</button>
@@ -112,7 +113,7 @@
   </main>
 
   <!-- ==================== LEVEL COMPLETE OVERLAY ==================== -->
-  <div id="win-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="win-title">
+  <div id="win-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="win-title" inert aria-hidden="true">
     <div class="modal-card win-card">
       <div class="win-emblem" aria-hidden="true">✦</div>
       <h2 id="win-title" class="win-title">Brew Perfected</h2>
@@ -121,7 +122,7 @@
       <div id="win-unlock-box" class="win-unlock-box hidden">
         <span class="win-unlock-kicker">New Apothecary Gift Unlocked</span>
         <strong id="win-unlock-name">Bottle: Alchemy Vial</strong>
-        <button id="win-unlock-equip" class="btn-secondary" type="button" style="margin-top:6px;">Equip Now</button>
+        <button id="win-unlock-equip" class="btn-secondary win-unlock-equip" type="button">Equip Now</button>
       </div>
 
       <div id="win-progress-note" class="win-progress-note"></div>
@@ -134,7 +135,7 @@
   </div>
 
   <!-- ==================== FIRST-TIME TWIST DISCOVERY MODAL ==================== -->
-  <div id="twist-intro-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="twist-intro-title">
+  <div id="twist-intro-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="twist-intro-title" inert aria-hidden="true">
     <div class="modal-card twist-intro-card">
       <span id="twist-intro-kicker" class="win-unlock-kicker">New Twist Discovered</span>
       <div id="twist-intro-tabs" class="twist-intro-tabs hidden" role="tablist" aria-label="Active twists on this shelf"></div>
@@ -150,7 +151,7 @@
   </div>
 
   <!-- ==================== COLLECTION DRAWER ==================== -->
-  <div id="collection-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="collection-title">
+  <div id="collection-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="collection-title" inert aria-hidden="true">
     <div class="modal-card">
       <div class="modal-header">
         <h2 id="collection-title" class="modal-title">Apothecary Collection</h2>
@@ -168,14 +169,14 @@
   </div>
 
   <!-- ==================== ZEN BREWING MODAL ==================== -->
-  <div id="zen-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="zen-title">
+  <div id="zen-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="zen-title" inert aria-hidden="true">
     <div class="modal-card">
       <div class="modal-header">
         <h2 id="zen-title" class="modal-title">Zen Brewing</h2>
         <button class="icon-btn" type="button" data-close-modal aria-label="Close">✕</button>
       </div>
       <div class="modal-body">
-        <p style="margin:0;color:var(--text-secondary);font-size:0.92rem;">
+        <p class="modal-lead">
           Pick a pace and pour endlessly without affecting your Journey shelf.
         </p>
         <div class="zen-grid">
@@ -201,21 +202,21 @@
   </div>
 
   <!-- ==================== DAILY ELIXIR MODAL ==================== -->
-  <div id="daily-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="daily-title">
+  <div id="daily-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="daily-title" inert aria-hidden="true">
     <div class="modal-card">
       <div class="modal-header">
         <h2 id="daily-title" class="modal-title">Daily Elixir</h2>
         <button class="icon-btn" type="button" data-close-modal aria-label="Close">✕</button>
       </div>
       <div class="modal-body">
-        <p id="daily-progress-text" style="margin:0;color:var(--text-secondary);font-size:0.9rem;"></p>
+        <p id="daily-progress-text" class="modal-lead"></p>
         <div id="daily-grid" class="daily-grid"></div>
       </div>
     </div>
   </div>
 
   <!-- ==================== SETTINGS SHEET ==================== -->
-  <div id="settings-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+  <div id="settings-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-title" inert aria-hidden="true">
     <div class="modal-card">
       <div class="modal-header">
         <h2 id="settings-title" class="modal-title">Settings</h2>
@@ -223,38 +224,38 @@
       </div>
       <div class="modal-body">
         <div class="setting-group">
-          <div class="setting-row">
-            <div class="setting-text">
-              <span class="setting-label">Sound Effects</span>
-              <span class="setting-desc">Soft water pours, glass clinks &amp; chimes</span>
-            </div>
-            <label class="switch">
-              <input id="toggle-sfx" type="checkbox" checked />
-              <span class="switch-track"></span>
-            </label>
-          </div>
+          <label class="setting-row setting-row-toggle" for="toggle-sfx">
+            <span class="setting-text">
+              <span id="label-sfx" class="setting-label">Sound Effects</span>
+              <span id="desc-sfx" class="setting-desc">Soft water pours, glass clinks &amp; chimes</span>
+            </span>
+            <span class="switch">
+              <input id="toggle-sfx" type="checkbox" checked aria-labelledby="label-sfx" aria-describedby="desc-sfx" />
+              <span class="switch-track" aria-hidden="true"></span>
+            </span>
+          </label>
 
-          <div class="setting-row">
-            <div class="setting-text">
-              <span class="setting-label">Alchemy Symbols</span>
-              <span class="setting-desc">Show subtle icons on potions for easy matching</span>
-            </div>
-            <label class="switch">
-              <input id="toggle-symbols" type="checkbox" />
-              <span class="switch-track"></span>
-            </label>
-          </div>
+          <label class="setting-row setting-row-toggle" for="toggle-symbols">
+            <span class="setting-text">
+              <span id="label-symbols" class="setting-label">Alchemy Symbols</span>
+              <span id="desc-symbols" class="setting-desc">Show subtle icons on potions for easy matching</span>
+            </span>
+            <span class="switch">
+              <input id="toggle-symbols" type="checkbox" aria-labelledby="label-symbols" aria-describedby="desc-symbols" />
+              <span class="switch-track" aria-hidden="true"></span>
+            </span>
+          </label>
 
-          <div class="setting-row">
-            <div class="setting-text">
-              <span class="setting-label">Pure Classic Mode</span>
-              <span class="setting-desc">Pause all special twists for classic sorting</span>
-            </div>
-            <label class="switch">
-              <input id="toggle-classic" type="checkbox" />
-              <span class="switch-track"></span>
-            </label>
-          </div>
+          <label class="setting-row setting-row-toggle" for="toggle-classic">
+            <span class="setting-text">
+              <span id="label-classic" class="setting-label">Pure Classic Mode</span>
+              <span id="desc-classic" class="setting-desc">Pause all special twists for classic sorting</span>
+            </span>
+            <span class="switch">
+              <input id="toggle-classic" type="checkbox" aria-labelledby="label-classic" aria-describedby="desc-classic" />
+              <span class="switch-track" aria-hidden="true"></span>
+            </span>
+          </label>
 
           <div class="setting-row">
             <div class="setting-text">
@@ -262,8 +263,8 @@
               <span class="setting-desc">Copy or restore your shelf if switching iPads</span>
             </div>
             <div class="backup-row">
-              <button id="btn-export-save" class="btn-secondary" type="button" style="padding:8px 14px;font-size:0.82rem;">Copy</button>
-              <button id="btn-import-save" class="btn-secondary" type="button" style="padding:8px 14px;font-size:0.82rem;">Restore</button>
+              <button id="btn-export-save" class="btn-secondary btn-backup" type="button">Copy</button>
+              <button id="btn-import-save" class="btn-secondary btn-backup" type="button">Restore</button>
             </div>
           </div>
         </div>

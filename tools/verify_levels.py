@@ -10,13 +10,22 @@ def verify_sw_assets():
     sw_path = os.path.join(ROOT, "sw.js")
     with open(sw_path, "r", encoding="utf-8") as f:
         text = f.read()
-    entries = re.findall(r"'\./([^']*)'", text)
+    block_match = re.search(r"const CORE_ASSETS = \[(.*?)\];", text, re.S)
+    if not block_match:
+        print("ERROR: Could not locate CORE_ASSETS in sw.js")
+        return False
+    entries = re.findall(r"'\./([^']*)'", block_match.group(1))
+    real_root = os.path.realpath(ROOT)
     missing = []
     for rel in entries:
         if not rel:
             continue
-        full = os.path.join(ROOT, rel.replace("/", os.sep))
-        if not os.path.exists(full):
+        real_full = os.path.realpath(os.path.join(ROOT, rel.replace("/", os.sep)))
+        try:
+            in_root = os.path.commonpath([real_root, real_full]) == real_root
+        except ValueError:
+            in_root = False
+        if not in_root or not os.path.exists(real_full):
             missing.append(rel)
     if missing:
         print(f"ERROR: Missing Service Worker assets: {missing}")

@@ -6,6 +6,16 @@ import { ALCHEMY_SYMBOLS, COLOR_LABELS } from '../engine/levels.js';
 import { isBottleComplete, isBottleLocked, isLayerHidden } from '../engine/rules.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
+const UNLOCKABLE_STYLES = new Set(['apothecary', 'vial', 'decanter', 'jar', 'crescent']);
+const SAFE_COLOR_RE = /^[a-z]+$/;
+
+function own(obj, key, fallback = '') {
+  return typeof key === 'string' && Object.hasOwn(obj, key) ? obj[key] : fallback;
+}
+
+function safeColor(colorId) {
+  return typeof colorId === 'string' && SAFE_COLOR_RE.test(colorId) ? colorId : 'ruby';
+}
 
 /**
  * Unlockable & special SVG bottle geometries in viewBox="0 0 100 220".
@@ -117,7 +127,10 @@ function getEffectiveBottleShape(bottle, styleId) {
   if (bottle.pourOnly) return BOTTLE_SHAPES.vat;
   if (bottle.stagingOnly) return BOTTLE_SHAPES.thimble;
   if (bottle.blend) return BOTTLE_SHAPES.cauldron;
-  return BOTTLE_SHAPES[styleId] || BOTTLE_SHAPES.apothecary;
+  if (typeof styleId === 'string' && UNLOCKABLE_STYLES.has(styleId) && Object.hasOwn(BOTTLE_SHAPES, styleId)) {
+    return BOTTLE_SHAPES[styleId];
+  }
+  return BOTTLE_SHAPES.apothecary;
 }
 
 function el(tag, attrs = {}) {
@@ -129,27 +142,71 @@ function el(tag, attrs = {}) {
 }
 
 /**
- * Computes balanced 1- or 2-row layout and responsive bottle dimensions for iPad & phone screens.
+ * Computes balanced 1-, 2-, or 3-row layout and responsive bottle dimensions for iPad, Split View & phone screens.
  */
 export function computeLayoutMetrics(bottleCount, stageWidth, stageHeight, hasGiantVat = false) {
-  const isLandscape = stageWidth > stageHeight;
-  const maxOneRow = isLandscape ? (hasGiantVat ? 6 : 7) : (hasGiantVat ? 4 : 5);
-  const rows = bottleCount <= maxOneRow ? 1 : 2;
-  const maxPerRow = rows === 1 ? bottleCount : Math.ceil(bottleCount / 2);
+  const safeCount = Math.max(1, Math.floor(Number(bottleCount) || 1));
+  const safeW = Math.max(240, stageWidth || 360);
+  const safeH = Math.max(160, stageHeight || 400);
 
-  const availW = Math.max(280, stageWidth - 48);
-  const availH = Math.max(240, stageHeight - (rows === 2 ? 78 : 44));
+  const stagePadX = 12;
+  const shelfPadX = safeW <= 500 ? 8 : 20;
+  const innerRowW = Math.max(180, safeW - stagePadX - shelfPadX * 2);
 
-  const gap = Math.max(12, Math.min(34, Math.floor(availW / (maxPerRow * 4.8))));
-  const effectiveCols = maxPerRow + (hasGiantVat ? 0.5 : 0);
-  const maxWByWidth = (availW - gap * (maxPerRow - 1) - 32) / effectiveCols;
-  const maxHByHeight = rows === 1 ? availH * 0.78 : (availH - 36) / 2;
-  const maxWByHeight = maxHByHeight / 2.22;
+  const stagePadV = 20;
+  const shelfPadTop = safeH <= 460 ? 8 : 14;
+  const shelfPadBot = safeH <= 460 ? 12 : 16;
+  const rowPadV = shelfPadTop + shelfPadBot;
 
-  const bottleW = Math.max(50, Math.min(118, Math.floor(Math.min(maxWByWidth, maxWByHeight))));
-  const bottleH = Math.floor(bottleW * 2.2);
+  const candidates = [1];
+  if (safeCount >= 4) candidates.push(2);
+  if (safeCount >= 7) candidates.push(3);
 
-  return { rows, maxPerRow, bottleW, bottleH, gap };
+  let best = null;
+  for (const rows of candidates) {
+    const maxPerRow = Math.ceil(safeCount / rows);
+    const rowGap =
+      rows === 1
+        ? 0
+        : rows === 2
+          ? Math.max(12, Math.min(34, Math.floor(safeH * 0.04)))
+          : Math.max(8, Math.min(22, Math.floor(safeH * 0.026)));
+
+    const effectiveCols = maxPerRow + (hasGiantVat ? 0.48 : 0);
+    const gap = Math.max(6, Math.min(30, Math.floor(innerRowW / (maxPerRow * 5.2))));
+    const maxWByWidth = (innerRowW - gap * Math.max(0, maxPerRow - 1)) / effectiveCols;
+
+    const availRowH = Math.max(
+      56,
+      (safeH - stagePadV - rows * rowPadV - (rows - 1) * rowGap) / rows
+    );
+    const maxHByHeight = rows === 1 ? Math.min(availRowH, safeH * 0.78) : availRowH;
+    const maxWByHeight = maxHByHeight / 2.2;
+
+    const fitW = Math.floor(Math.min(118, maxWByWidth, maxWByHeight));
+    const bottleW = Math.max(24, fitW);
+    const bottleH = Math.floor(bottleW * 2.2);
+
+    const cand = {
+      rows,
+      maxPerRow,
+      bottleW,
+      bottleH,
+      gap,
+      rowGap,
+      shelfPadX,
+      shelfPadTop,
+      shelfPadBot,
+    };
+
+    if (!best) {
+      best = cand;
+    } else if (cand.bottleW >= best.bottleW + 4 || (best.bottleW < 46 && cand.bottleW > best.bottleW)) {
+      best = cand;
+    }
+  }
+
+  return best;
 }
 
 /**
@@ -225,11 +282,14 @@ function buildBottleSvg(bottle, idPrefix, options) {
 
   // 2. Liquid layers clipped strictly to glass interior
   const liqGroup = el('g', { 'clip-path': `url(#${clipId})`, class: 'liquid-group' });
+  const capacity = Math.max(1, Math.min(16, Math.floor(Number(bottle.capacity) || 4)));
   const totalFillH = shape.liquidBottomY - shape.liquidTopY;
-  const unitH = totalFillH / bottle.capacity;
+  const unitH = totalFillH / capacity;
+  const safeBottleNum = Number.isFinite(Number(bottle.id)) ? Math.abs(Math.floor(Number(bottle.id))) : 0;
 
   for (let i = 0; i < bottle.layers.length; i++) {
     const colorId = bottle.layers[i];
+    const safeCol = safeColor(colorId);
     const isHidden = isLayerHidden(bottle, i);
     const segBottom = shape.liquidBottomY - i * unitH;
     const segTop = segBottom - unitH;
@@ -238,7 +298,7 @@ function buildBottleSvg(bottle, idPrefix, options) {
       ? 'var(--mystery-bg)'
       : colorId === 'starlight'
         ? `url(#${starGradId})`
-        : `var(--p-${colorId})`;
+        : `var(--p-${safeCol})`;
 
     // Tiny +1px overlap prevents hairline seams between identical layers
     const rect = el('rect', {
@@ -305,7 +365,7 @@ function buildBottleSvg(bottle, idPrefix, options) {
           x: cx,
           y: segTop + unitH / 2,
         });
-        star.textContent = ALCHEMY_SYMBOLS.starlight || '✧';
+        star.textContent = own(ALCHEMY_SYMBOLS, 'starlight', '✧');
         liqGroup.appendChild(star);
       } else if (showSymbols) {
         const sym = el('text', {
@@ -314,7 +374,7 @@ function buildBottleSvg(bottle, idPrefix, options) {
           x: cx,
           y: segTop + unitH / 2,
         });
-        sym.textContent = ALCHEMY_SYMBOLS[colorId] || '•';
+        sym.textContent = own(ALCHEMY_SYMBOLS, colorId, '•');
         liqGroup.appendChild(sym);
       }
     }
@@ -323,7 +383,7 @@ function buildBottleSvg(bottle, idPrefix, options) {
   // Meniscus surface glow on topmost liquid layer
   if (bottle.layers.length > 0) {
     const topIdx = bottle.layers.length - 1;
-    const topColor = bottle.layers[topIdx];
+    const topColor = safeColor(bottle.layers[topIdx]);
     const topY = shape.liquidBottomY - bottle.layers.length * unitH;
     const isTopHidden = isLayerHidden(bottle, topIdx);
 
@@ -342,7 +402,7 @@ function buildBottleSvg(bottle, idPrefix, options) {
     if (bottle.layers.length >= 2) {
       liqGroup.appendChild(
         el('circle', {
-          cx: cx - 14 + ((bottle.id * 7) % 10),
+          cx: cx - 14 + ((safeBottleNum * 7) % 10),
           cy: shape.liquidBottomY - unitH * 0.7,
           r: 2.6,
           fill: 'rgba(255,255,255,0.28)',
@@ -350,7 +410,7 @@ function buildBottleSvg(bottle, idPrefix, options) {
       );
       liqGroup.appendChild(
         el('circle', {
-          cx: cx + 10 - ((bottle.id * 5) % 8),
+          cx: cx + 10 - ((safeBottleNum * 5) % 8),
           cy: shape.liquidBottomY - unitH * 1.45,
           r: 1.9,
           fill: 'rgba(255,255,255,0.24)',
@@ -362,7 +422,7 @@ function buildBottleSvg(bottle, idPrefix, options) {
 
   // 2b. Heavy Brass & Timber Cradle + Graduation Ticks for Grand Elixir Vat
   if (shape.cradle) {
-    const cradleGroup = el('g', { class: 'vat-cradle', style: 'pointer-events:none;' });
+    const cradleGroup = el('g', { class: 'vat-cradle' });
     cradleGroup.appendChild(
       el('path', {
         d: 'M24 180 L18 206 L36 206 L44 190 Z',
@@ -399,9 +459,10 @@ function buildBottleSvg(bottle, idPrefix, options) {
         'stroke-linecap': 'round',
       })
     );
-    for (let t = 1; t < bottle.capacity; t++) {
+    const halfCap = Math.max(1, Math.floor(capacity / 2));
+    for (let t = 1; t < capacity; t++) {
       const ty = shape.liquidBottomY - t * unitH;
-      const isMajor = t % (bottle.capacity / 2) === 0;
+      const isMajor = t % halfCap === 0;
       cradleGroup.appendChild(
         el('line', {
           x1: 21,
@@ -463,12 +524,12 @@ function buildBottleSvg(bottle, idPrefix, options) {
 
   // 4. Layered Recipe Flask guide gems
   if (Array.isArray(bottle.recipe)) {
-    const recipeGroup = el('g', { class: 'recipe-guides', style: 'pointer-events:none;' });
+    const recipeGroup = el('g', { class: 'recipe-guides' });
     for (let i = 0; i < bottle.recipe.length; i++) {
       const yMid = shape.liquidBottomY - i * unitH - unitH / 2;
       const filled = i < bottle.layers.length;
       const isNext = i === bottle.layers.length;
-      const rColor = bottle.recipe[i];
+      const rColor = safeColor(bottle.recipe[i]);
 
       recipeGroup.appendChild(
         el('circle', {
@@ -506,7 +567,7 @@ function buildBottleSvg(bottle, idPrefix, options) {
           'text-anchor': 'middle',
           'dominant-baseline': 'central',
         });
-        sym.textContent = ALCHEMY_SYMBOLS[rColor] || '';
+        sym.textContent = own(ALCHEMY_SYMBOLS, rColor, '');
         recipeGroup.appendChild(sym);
       }
     }
@@ -518,7 +579,7 @@ function buildBottleSvg(bottle, idPrefix, options) {
     const [cA, cB] = bottle.blend.colors;
     const countA = bottle.layers.filter((c) => c === cA).length;
     const countB = bottle.layers.filter((c) => c === cB).length;
-    const badge = el('g', { style: 'pointer-events:none;' });
+    const badge = el('g', { class: 'cauldron-badge' });
 
     badge.appendChild(
       el('rect', {
@@ -545,7 +606,7 @@ function buildBottleSvg(bottle, idPrefix, options) {
           cx: p.x,
           cy: 136,
           r: 4.8,
-          fill: `var(--p-${p.color})`,
+          fill: `var(--p-${safeColor(p.color)})`,
           opacity: p.lit ? '1' : '0.35',
           stroke: p.lit ? '#ffffff' : 'rgba(255,255,255,0.45)',
           'stroke-width': p.lit ? '1.5' : '0.8',
@@ -557,6 +618,7 @@ function buildBottleSvg(bottle, idPrefix, options) {
 
   // 6. Color-Keyed Gemstone Crest (when targetColor is set)
   if (bottle.targetColor) {
+    const safeTarget = safeColor(bottle.targetColor);
     const crest = el('g', { class: 'crest-badge' });
     const cy = shape.crestY;
     const crestR = bottle.pourOnly ? 13 : 11;
@@ -576,7 +638,7 @@ function buildBottleSvg(bottle, idPrefix, options) {
         cx,
         cy,
         r: gemR,
-        fill: `var(--p-${bottle.targetColor})`,
+        fill: `var(--p-${safeTarget})`,
       })
     );
     if (showSymbols) {
@@ -589,7 +651,7 @@ function buildBottleSvg(bottle, idPrefix, options) {
         'text-anchor': 'middle',
         'dominant-baseline': 'central',
       });
-      sym.textContent = ALCHEMY_SYMBOLS[bottle.targetColor] || '';
+      sym.textContent = own(ALCHEMY_SYMBOLS, safeTarget, '');
       crest.appendChild(sym);
     }
     svg.appendChild(crest);
@@ -598,6 +660,7 @@ function buildBottleSvg(bottle, idPrefix, options) {
   // Subtle downward pour-in cue on an empty Grand Vat
   if (bottle.pourOnly && bottle.layers.length === 0) {
     const cue = el('text', {
+      class: 'vat-pour-cue',
       x: cx,
       y: 126,
       fill: 'var(--accent)',
@@ -606,7 +669,6 @@ function buildBottleSvg(bottle, idPrefix, options) {
       'text-anchor': 'middle',
       'dominant-baseline': 'central',
       opacity: '0.68',
-      style: 'pointer-events:none;',
     });
     cue.textContent = '▾';
     svg.appendChild(cue);
@@ -650,6 +712,7 @@ function buildBottleSvg(bottle, idPrefix, options) {
     rib.appendChild(seal);
     svg.appendChild(rib);
   } else if (bottle.lockedByColor) {
+    const safeLockCol = safeColor(bottle.lockedByColor);
     const sealGroup = el('g', { class: 'ribbon-group' });
     const ry = shape.ribbonY;
     sealGroup.appendChild(
@@ -660,7 +723,7 @@ function buildBottleSvg(bottle, idPrefix, options) {
         height: 18,
         rx: 5,
         fill: '#261d34',
-        stroke: `var(--p-${bottle.lockedByColor})`,
+        stroke: `var(--p-${safeLockCol})`,
         'stroke-width': '2',
       })
     );
@@ -679,7 +742,7 @@ function buildBottleSvg(bottle, idPrefix, options) {
         cx: 50,
         cy: ry,
         r: 7,
-        fill: `var(--p-${bottle.lockedByColor})`,
+        fill: `var(--p-${safeLockCol})`,
       })
     );
     if (showSymbols) {
@@ -692,7 +755,7 @@ function buildBottleSvg(bottle, idPrefix, options) {
         'text-anchor': 'middle',
         'dominant-baseline': 'central',
       });
-      sym.textContent = ALCHEMY_SYMBOLS[bottle.lockedByColor] || '';
+      sym.textContent = own(ALCHEMY_SYMBOLS, safeLockCol, '');
       sealGroup.appendChild(sym);
     }
     svg.appendChild(sealGroup);
@@ -768,7 +831,8 @@ export function createBottleElement(bottle, idx, options) {
   if (hintRole === 'source') slot.classList.add('hint-source');
   if (hintRole === 'target') slot.classList.add('hint-target');
 
-  const svg = buildBottleSvg(bottle, `flask-${idx}-${bottle.id}`, {
+  const safeSlotId = Number.isFinite(Number(bottle.id)) ? Math.abs(Math.floor(Number(bottle.id))) : idx;
+  const svg = buildBottleSvg(bottle, `flask-${idx}-${safeSlotId}`, {
     styleId,
     showSymbols,
   });
@@ -783,7 +847,7 @@ export function createBottleElement(bottle, idx, options) {
   } else if (bottle.recipe && !complete) {
     pillText = 'Recipe';
   } else if (bottle.blend) {
-    const resName = COLOR_LABELS[bottle.blend.result] || 'Blend';
+    const resName = own(COLOR_LABELS, bottle.blend.result, 'Blend');
     pillText = bottle.blend.brewed ? resName : `→ ${resName}`;
   } else if (hasVariableCap && bottle.capacity !== 4) {
     pillText = `${bottle.capacity}`;
@@ -886,327 +950,416 @@ export function animatePourSequence(params) {
     movedCount,
     styleId,
     onPourStart,
+    signal,
   } = params;
 
+  const safeCol = safeColor(colorId);
+
   return new Promise((resolve) => {
-    if (!srcSlot || !dstSlot || !srcBottle || !dstBottle) {
-      if (onPourStart) onPourStart();
+    let settled = false;
+    const timers = new Set();
+    let rafId = null;
+    let streamGroup = null;
+    let srcNeckFlow = null;
+    let srcDrainRect = null;
+    let srcLiveMeniscus = null;
+    let dstRiseRect = null;
+    let dstLiveMeniscus = null;
+    let dstRippleRing = null;
+
+    const addTimer = (fn, ms) => {
+      const id = setTimeout(() => {
+        timers.delete(id);
+        fn();
+      }, ms);
+      timers.add(id);
+      return id;
+    };
+
+    const onAbort = () => finish(true);
+
+    const finish = (restoreSlot = true) => {
+      if (settled) return;
+      settled = true;
+      for (const t of timers) clearTimeout(t);
+      timers.clear();
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (signal) {
+        try {
+          signal.removeEventListener('abort', onAbort);
+        } catch (_) {}
+      }
+      for (const n of [
+        streamGroup,
+        srcNeckFlow,
+        srcDrainRect,
+        srcLiveMeniscus,
+        dstRiseRect,
+        dstLiveMeniscus,
+        dstRippleRing,
+      ]) {
+        if (n) {
+          try {
+            n.remove();
+          } catch (_) {}
+        }
+      }
+      if (restoreSlot && srcSlot) {
+        try {
+          srcSlot.classList.remove('pouring-source');
+          srcSlot.style.transition = '';
+          srcSlot.style.transform = '';
+          srcSlot.style.transformOrigin = '';
+        } catch (_) {}
+      }
       resolve();
+    };
+
+    if (signal) {
+      if (signal.aborted) {
+        finish(true);
+        return;
+      }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+
+    if (!srcSlot || !dstSlot || !srcBottle || !dstBottle) {
+      try {
+        if (onPourStart) onPourStart();
+      } catch (_) {}
+      finish(true);
       return;
     }
 
-    const srcShape = getEffectiveBottleShape(srcBottle, styleId);
-    const dstShape = getEffectiveBottleShape(dstBottle, styleId);
-    const srcVbW = srcShape.viewBoxW || 100;
-    const srcVbH = srcShape.viewBoxH || 220;
-    const dstVbW = dstShape.viewBoxW || 100;
-    const dstVbH = dstShape.viewBoxH || 220;
-    const srcMouthNormY = (srcShape.rimRect.y + srcShape.rimRect.h * 0.5) / srcVbH;
-    const dstMouthNormY = (dstShape.rimRect.y + dstShape.rimRect.h * 0.5) / dstVbH;
+    try {
+      const srcShape = getEffectiveBottleShape(srcBottle, styleId);
+      const dstShape = getEffectiveBottleShape(dstBottle, styleId);
+      const srcVbW = srcShape.viewBoxW || 100;
+      const srcVbH = srcShape.viewBoxH || 220;
+      const dstVbW = dstShape.viewBoxW || 100;
+      const dstVbH = dstShape.viewBoxH || 220;
+      const srcMouthNormY = (srcShape.rimRect.y + srcShape.rimRect.h * 0.5) / srcVbH;
+      const dstMouthNormY = (dstShape.rimRect.y + dstShape.rimRect.h * 0.5) / dstVbH;
 
-    // 1. Measure exact untransformed resting rect of srcSlot without visual jump
-    const wasSelected = srcSlot.classList.contains('selected');
-    srcSlot.style.transition = 'none';
-    srcSlot.classList.remove('selected');
-    srcSlot.style.transform = '';
-    const srcRestRect = srcSlot.getBoundingClientRect();
-    const dstRect = dstSlot.getBoundingClientRect();
-
-    // Set pivot directly at the source flask mouth so rotating swings the body cleanly to the side
-    srcSlot.style.transformOrigin = `50% ${(srcMouthNormY * 100).toFixed(2)}%`;
-    if (wasSelected) {
-      srcSlot.style.transform = 'translate(0px, -24px) scale(1.04)';
-    }
-    void srcSlot.offsetWidth;
-
-    // 2. Choose approach side (avoiding viewport edge clipping on iPad Portrait/Landscape)
-    const dstMouthX = dstRect.left + dstRect.width * 0.5;
-    const dstMouthY = dstRect.top + dstRect.height * dstMouthNormY;
-
-    let pourFromRight = srcRestRect.left >= dstRect.left;
-    const neededSideSpace = srcRestRect.height * 0.88;
-    if (pourFromRight && dstMouthX + neededSideSpace > window.innerWidth - 10) {
-      pourFromRight = false;
-    } else if (!pourFromRight && dstMouthX - neededSideSpace < 10) {
-      pourFromRight = true;
-    }
-
-    // Position the pouring flask's mouth right beside/above the destination vessel's rim
-    const goalMouthX = dstMouthX + (pourFromRight ? dstRect.width * 0.20 : -dstRect.width * 0.20);
-    const goalMouthY = dstMouthY - dstRect.height * 0.085;
-
-    const srcMouthRestX = srcRestRect.left + srcRestRect.width * 0.5;
-    const srcMouthRestY = srcRestRect.top + srcRestRect.height * srcMouthNormY;
-    const dx = goalMouthX - srcMouthRestX;
-    const dy = goalMouthY - srcMouthRestY;
-
-    const startTilt = pourFromRight ? -78 : 78;
-    const endTilt = pourFromRight ? -102 : 102;
-
-    srcSlot.classList.add('pouring-source');
-    srcSlot.style.transition = 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)';
-
-    requestAnimationFrame(() => {
-      srcSlot.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) rotate(${startTilt}deg)`;
-    });
-
-    const streamOverlay = document.getElementById('pour-stream-overlay');
-    let streamGroup = null;
-    let streamPath = null;
-    let streamShine = null;
-    let splashDot = null;
-    if (streamOverlay) {
-      streamGroup = el('g');
-      streamPath = el('path', { class: 'pour-stream-path', d: '' });
-      streamShine = el('path', { class: 'pour-stream-shine', d: '' });
-      splashDot = el('ellipse', { class: 'pour-splash-dot', cx: 0, cy: 0, rx: 8, ry: 3 });
-      streamGroup.appendChild(streamPath);
-      streamGroup.appendChild(streamShine);
-      streamGroup.appendChild(splashDot);
-      streamOverlay.appendChild(streamGroup);
-    }
-
-    const srcTotalFillH = srcShape.liquidBottomY - srcShape.liquidTopY;
-    const dstTotalFillH = dstShape.liquidBottomY - dstShape.liquidTopY;
-    const srcUnitH = srcTotalFillH / srcBottle.capacity;
-    const dstUnitH = dstTotalFillH / dstBottle.capacity;
-
-    const srcStartLen = srcBottle.layers.length;
-    const srcEndLen = srcStartLen - movedCount;
-    const srcStartTopY = srcShape.liquidBottomY - srcStartLen * srcUnitH;
-    const srcEndTopY = srcShape.liquidBottomY - srcEndLen * srcUnitH;
-
-    const dstStartLen = dstBottle.layers.length;
-    const dstEndLen = dstStartLen + movedCount;
-    const dstStartTopY = dstShape.liquidBottomY - dstStartLen * dstUnitH;
-    const dstEndTopY = dstShape.liquidBottomY - dstEndLen * dstUnitH;
-
-    const travelMs = 240;
-    const pourMs = Math.min(580, 320 + movedCount * 80);
-    const returnMs = 250;
-
-    setTimeout(() => {
-      if (!srcSlot.isConnected || !dstSlot.isConnected) {
-        if (streamGroup) streamGroup.remove();
-        resolve();
-        return;
-      }
-      if (onPourStart) onPourStart();
-
+      // 1. Measure exact untransformed resting rect of srcSlot without visual jump
+      const wasSelected = srcSlot.classList.contains('selected');
       srcSlot.style.transition = 'none';
+      srcSlot.classList.remove('selected');
+      srcSlot.style.transform = '';
+      const srcRestRect = srcSlot.getBoundingClientRect();
+      const dstRect = dstSlot.getBoundingClientRect();
 
-      const srcLiqGroup = srcSlot.querySelector('.liquid-group');
-      let srcDrainRect = null;
-      let srcNeckFlow = null;
-      let srcLiveMeniscus = null;
+      // Set pivot directly at the source flask mouth so rotating swings the body cleanly to the side
+      srcSlot.style.transformOrigin = `50% ${(srcMouthNormY * 100).toFixed(2)}%`;
+      if (wasSelected) {
+        srcSlot.style.transform = 'translate(0px, -24px) scale(1.04)';
+      }
+      void srcSlot.offsetWidth;
 
-      if (srcLiqGroup) {
-        for (let i = srcEndLen; i < srcStartLen; i++) {
-          srcLiqGroup.querySelectorAll(`[data-layer-index="${i}"]`).forEach((n) => {
-            n.style.opacity = '0';
-          });
-        }
-        const staticMen = srcLiqGroup.querySelector('.liquid-meniscus');
-        if (staticMen) staticMen.style.opacity = '0';
+      // 2. Choose approach side (avoiding viewport edge clipping on iPad Portrait/Landscape)
+      const dstMouthX = dstRect.left + dstRect.width * 0.5;
+      const dstMouthY = dstRect.top + dstRect.height * dstMouthNormY;
 
-        const neckW = Math.max(12, srcShape.rimRect.w * 0.42);
-        srcNeckFlow = el('rect', {
-          x: srcVbW / 2 - neckW / 2,
-          y: srcShape.rimRect.y,
-          width: neckW,
-          height: Math.max(4, srcStartTopY - srcShape.rimRect.y + 6),
-          fill: `var(--p-${colorId})`,
-          opacity: '0.94',
-        });
-        srcDrainRect = el('rect', {
-          x: 4,
-          y: srcStartTopY - 0.5,
-          width: srcVbW - 8,
-          height: Math.max(0, srcEndTopY - srcStartTopY + 1.4),
-          fill: `var(--p-${colorId})`,
-        });
-        srcLiveMeniscus = el('ellipse', {
-          cx: srcVbW / 2,
-          cy: srcStartTopY,
-          rx: srcVbW * 0.38,
-          ry: 4.5,
-          fill: `var(--p-${colorId}-hi)`,
-          opacity: '0.75',
-        });
-
-        srcLiqGroup.appendChild(srcNeckFlow);
-        srcLiqGroup.appendChild(srcDrainRect);
-        srcLiqGroup.appendChild(srcLiveMeniscus);
+      let pourFromRight = srcRestRect.left >= dstRect.left;
+      const neededSideSpace = srcRestRect.height * 0.88;
+      if (pourFromRight && dstMouthX + neededSideSpace > window.innerWidth - 10) {
+        pourFromRight = false;
+      } else if (!pourFromRight && dstMouthX - neededSideSpace < 10) {
+        pourFromRight = true;
       }
 
-      const dstLiqGroup = dstSlot.querySelector('.liquid-group');
-      let dstRiseRect = null;
-      let dstLiveMeniscus = null;
-      let dstRippleRing = null;
+      // Position the pouring flask's mouth right beside/above the destination vessel's rim
+      const goalMouthX = dstMouthX + (pourFromRight ? dstRect.width * 0.20 : -dstRect.width * 0.20);
+      const goalMouthY = dstMouthY - dstRect.height * 0.085;
 
-      if (dstLiqGroup) {
-        const oldMen = dstLiqGroup.querySelector('.liquid-meniscus');
-        if (oldMen) oldMen.style.opacity = '0';
+      const srcMouthRestX = srcRestRect.left + srcRestRect.width * 0.5;
+      const srcMouthRestY = srcRestRect.top + srcRestRect.height * srcMouthNormY;
+      const dx = goalMouthX - srcMouthRestX;
+      const dy = goalMouthY - srcMouthRestY;
 
-        dstRiseRect = el('rect', {
-          x: 4,
-          y: dstStartTopY,
-          width: dstVbW - 8,
-          height: 0,
-          fill: `var(--p-${colorId})`,
-        });
-        dstLiveMeniscus = el('ellipse', {
-          cx: dstVbW / 2,
-          cy: dstStartTopY,
-          rx: dstVbW * 0.38,
-          ry: 4.5,
-          fill: `var(--p-${colorId}-hi)`,
-          opacity: '0.82',
-        });
-        dstRippleRing = el('ellipse', {
-          cx: dstVbW / 2,
-          cy: dstStartTopY,
-          rx: 12,
-          ry: 3,
-          fill: 'none',
-          stroke: 'rgba(255,255,255,0.6)',
-          'stroke-width': '1.6',
-          opacity: '0',
-        });
+      const startTilt = pourFromRight ? -78 : 78;
+      const endTilt = pourFromRight ? -102 : 102;
 
-        dstLiqGroup.appendChild(dstRiseRect);
-        dstLiqGroup.appendChild(dstLiveMeniscus);
-        dstLiqGroup.appendChild(dstRippleRing);
+      srcSlot.classList.add('pouring-source');
+      srcSlot.style.transition = 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)';
+
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        if (settled) return;
+        srcSlot.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) rotate(${startTilt}deg)`;
+      });
+
+      const streamOverlay = document.getElementById('pour-stream-overlay');
+      let streamPath = null;
+      let streamShine = null;
+      let splashDot = null;
+      if (streamOverlay) {
+        streamGroup = el('g');
+        streamPath = el('path', { class: 'pour-stream-path', d: '' });
+        streamShine = el('path', { class: 'pour-stream-shine', d: '' });
+        splashDot = el('ellipse', { class: 'pour-splash-dot', cx: 0, cy: 0, rx: 8, ry: 3 });
+        streamGroup.appendChild(streamPath);
+        streamGroup.appendChild(streamShine);
+        streamGroup.appendChild(splashDot);
+        streamOverlay.appendChild(streamGroup);
       }
 
-      const streamWidth = Math.max(5, Math.min(9.5, srcRestRect.width * 0.088));
-      const rimHalfPx = ((srcShape.rimRect.w * 0.36) / srcVbW) * srcRestRect.width;
+      const srcCap = Math.max(1, Number(srcBottle.capacity) || 4);
+      const dstCap = Math.max(1, Number(dstBottle.capacity) || 4);
+      const srcTotalFillH = srcShape.liquidBottomY - srcShape.liquidTopY;
+      const dstTotalFillH = dstShape.liquidBottomY - dstShape.liquidTopY;
+      const srcUnitH = srcTotalFillH / srcCap;
+      const dstUnitH = dstTotalFillH / dstCap;
 
-      if (streamPath) {
-        streamPath.setAttribute('stroke', `var(--p-${colorId})`);
-        streamPath.setAttribute('stroke-width', streamWidth.toFixed(1));
-        streamPath.classList.add('active');
-      }
-      if (streamShine) {
-        streamShine.setAttribute('stroke-width', (streamWidth * 0.32).toFixed(1));
-        streamShine.classList.add('active');
-      }
-      if (splashDot) {
-        splashDot.setAttribute('fill', `var(--p-${colorId}-hi)`);
-        splashDot.classList.add('active');
-      }
+      const srcStartLen = srcBottle.layers.length;
+      const srcEndLen = srcStartLen - movedCount;
+      const srcStartTopY = srcShape.liquidBottomY - srcStartLen * srcUnitH;
+      const srcEndTopY = srcShape.liquidBottomY - srcEndLen * srcUnitH;
 
-      const startTime = performance.now();
+      const dstStartLen = dstBottle.layers.length;
+      const dstEndLen = dstStartLen + movedCount;
+      const dstStartTopY = dstShape.liquidBottomY - dstStartLen * dstUnitH;
+      const dstEndTopY = dstShape.liquidBottomY - dstEndLen * dstUnitH;
 
-      const step = (now) => {
-        if (!srcSlot.isConnected || !dstSlot.isConnected) {
-          if (streamGroup) streamGroup.remove();
-          resolve();
-          return;
-        }
-        const rawT = Math.min(1, (now - startTime) / pourMs);
-        const eased = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
+      const travelMs = 240;
+      const pourMs = Math.min(580, 320 + movedCount * 80);
+      const returnMs = 250;
 
-        const curTilt = startTilt + (endTilt - startTilt) * eased;
-        srcSlot.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) rotate(${curTilt.toFixed(2)}deg)`;
-
-        const curSrcTopY = srcStartTopY + (srcEndTopY - srcStartTopY) * eased;
-        if (srcDrainRect) {
-          srcDrainRect.setAttribute('y', (curSrcTopY - 0.5).toFixed(2));
-          srcDrainRect.setAttribute('height', Math.max(0, srcEndTopY - curSrcTopY + 1.4).toFixed(2));
-        }
-        if (srcNeckFlow) {
-          srcNeckFlow.setAttribute('height', Math.max(0, curSrcTopY - srcShape.rimRect.y + 6).toFixed(2));
-          const neckOpacity = rawT > 0.84 ? Math.max(0, (1 - rawT) / 0.16) : 0.94;
-          srcNeckFlow.setAttribute('opacity', neckOpacity.toFixed(2));
-        }
-        if (srcLiveMeniscus) {
-          srcLiveMeniscus.setAttribute('cy', curSrcTopY.toFixed(2));
-          if (srcEndLen === 0 && rawT > 0.85) {
-            srcLiveMeniscus.setAttribute('opacity', Math.max(0, ((1 - rawT) / 0.15) * 0.75).toFixed(2));
+      addTimer(() => {
+        if (settled) return;
+        try {
+          if (!srcSlot.isConnected || !dstSlot.isConnected) {
+            finish(true);
+            return;
           }
-        }
+          try {
+            if (onPourStart) onPourStart();
+          } catch (_) {}
 
-        const fillT = Math.max(0, Math.min(1, (rawT - 0.08) / 0.88));
-        const fillEased = fillT < 0.5 ? 2 * fillT * fillT : 1 - Math.pow(-2 * fillT + 2, 2) / 2;
-        const curDstTopY = dstStartTopY + (dstEndTopY - dstStartTopY) * fillEased;
+          srcSlot.style.transition = 'none';
 
-        if (dstRiseRect) {
-          dstRiseRect.setAttribute('y', (curDstTopY - 0.5).toFixed(2));
-          dstRiseRect.setAttribute('height', Math.max(0, dstStartTopY - curDstTopY + 1.8).toFixed(2));
-        }
-        if (dstLiveMeniscus) {
-          const ripple = Math.sin(rawT * Math.PI * 8) * 1.3;
-          dstLiveMeniscus.setAttribute('cy', curDstTopY.toFixed(2));
-          dstLiveMeniscus.setAttribute('ry', (4.5 + ripple).toFixed(2));
-        }
-        if (dstRippleRing) {
-          const ringPhase = (rawT * 3.5) % 1;
-          dstRippleRing.setAttribute('cy', curDstTopY.toFixed(2));
-          dstRippleRing.setAttribute('rx', (8 + ringPhase * 18).toFixed(1));
-          dstRippleRing.setAttribute('opacity', ((1 - ringPhase) * (rawT < 0.92 ? 0.65 : 0)).toFixed(2));
-        }
+          const srcLiqGroup = srcSlot.querySelector('.liquid-group');
+          if (srcLiqGroup) {
+            for (let i = srcEndLen; i < srcStartLen; i++) {
+              srcLiqGroup.querySelectorAll(`[data-layer-index="${i}"]`).forEach((n) => {
+                n.style.opacity = '0';
+              });
+            }
+            const staticMen = srcLiqGroup.querySelector('.liquid-meniscus');
+            if (staticMen) staticMen.style.opacity = '0';
 
-        const rad = (curTilt * Math.PI) / 180;
-        const localLipX = pourFromRight ? -rimHalfPx : rimHalfPx;
-        const lipX = goalMouthX + localLipX * Math.cos(rad);
-        const lipY = goalMouthY + localLipX * Math.sin(rad);
+            const neckW = Math.max(12, srcShape.rimRect.w * 0.42);
+            srcNeckFlow = el('rect', {
+              x: srcVbW / 2 - neckW / 2,
+              y: srcShape.rimRect.y,
+              width: neckW,
+              height: Math.max(4, srcStartTopY - srcShape.rimRect.y + 6),
+              fill: `var(--p-${safeCol})`,
+              opacity: '0.94',
+            });
+            srcDrainRect = el('rect', {
+              x: 4,
+              y: srcStartTopY - 0.5,
+              width: srcVbW - 8,
+              height: Math.max(0, srcEndTopY - srcStartTopY + 1.4),
+              fill: `var(--p-${safeCol})`,
+            });
+            srcLiveMeniscus = el('ellipse', {
+              cx: srcVbW / 2,
+              cy: srcStartTopY,
+              rx: srcVbW * 0.38,
+              ry: 4.5,
+              fill: `var(--p-${safeCol}-hi)`,
+              opacity: '0.75',
+            });
 
-        const surfaceY = dstRect.top + (curDstTopY / dstVbH) * dstRect.height;
+            srcLiqGroup.appendChild(srcNeckFlow);
+            srcLiqGroup.appendChild(srcDrainRect);
+            srcLiqGroup.appendChild(srcLiveMeniscus);
+          }
 
-        const headFrac = Math.min(1, rawT / 0.12);
-        const tailFrac = rawT > 0.86 ? (rawT - 0.86) / 0.14 : 0;
+          const dstLiqGroup = dstSlot.querySelector('.liquid-group');
+          if (dstLiqGroup) {
+            const oldMen = dstLiqGroup.querySelector('.liquid-meniscus');
+            if (oldMen) oldMen.style.opacity = '0';
 
-        const streamTopX = lipX + (dstMouthX - lipX) * tailFrac;
-        const streamTopY = lipY + (surfaceY - lipY) * tailFrac;
-        const streamBotX = lipX + (dstMouthX - lipX) * headFrac;
-        const streamBotY = lipY + (surfaceY - lipY) * headFrac;
-        const ctrlX = dstMouthX;
-        const ctrlY = Math.min(streamBotY, streamTopY + 14);
+            dstRiseRect = el('rect', {
+              x: 4,
+              y: dstStartTopY,
+              width: dstVbW - 8,
+              height: 0,
+              fill: `var(--p-${safeCol})`,
+            });
+            dstLiveMeniscus = el('ellipse', {
+              cx: dstVbW / 2,
+              cy: dstStartTopY,
+              rx: dstVbW * 0.38,
+              ry: 4.5,
+              fill: `var(--p-${safeCol}-hi)`,
+              opacity: '0.82',
+            });
+            dstRippleRing = el('ellipse', {
+              cx: dstVbW / 2,
+              cy: dstStartTopY,
+              rx: 12,
+              ry: 3,
+              fill: 'none',
+              stroke: 'rgba(255,255,255,0.6)',
+              'stroke-width': '1.6',
+              opacity: '0',
+            });
 
-        const dStr = `M ${streamTopX.toFixed(1)} ${streamTopY.toFixed(1)} Q ${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)} ${streamBotX.toFixed(1)} ${streamBotY.toFixed(1)}`;
-        if (streamPath) streamPath.setAttribute('d', dStr);
-        if (streamShine) streamShine.setAttribute('d', dStr);
+            dstLiqGroup.appendChild(dstRiseRect);
+            dstLiqGroup.appendChild(dstLiveMeniscus);
+            dstLiqGroup.appendChild(dstRippleRing);
+          }
 
-        if (splashDot) {
-          const splashVis = headFrac >= 0.95 && tailFrac < 0.85;
-          splashDot.setAttribute('cx', dstMouthX.toFixed(1));
-          splashDot.setAttribute('cy', surfaceY.toFixed(1));
-          splashDot.setAttribute('rx', (6 + Math.abs(Math.sin(rawT * 18)) * 4).toFixed(1));
-          splashDot.style.opacity = splashVis ? '0.78' : '0';
-        }
+          const streamWidth = Math.max(5, Math.min(9.5, srcRestRect.width * 0.088));
+          const rimHalfPx = ((srcShape.rimRect.w * 0.36) / srcVbW) * srcRestRect.width;
 
-        if (rawT < 1) {
-          requestAnimationFrame(step);
-        } else {
-          if (streamPath) streamPath.classList.remove('active');
-          if (streamShine) streamShine.classList.remove('active');
+          if (streamPath) {
+            streamPath.setAttribute('stroke', `var(--p-${safeCol})`);
+            streamPath.setAttribute('stroke-width', streamWidth.toFixed(1));
+            streamPath.classList.add('active');
+          }
+          if (streamShine) {
+            streamShine.setAttribute('stroke-width', (streamWidth * 0.32).toFixed(1));
+            streamShine.classList.add('active');
+          }
           if (splashDot) {
-            splashDot.classList.remove('active');
-            splashDot.style.opacity = '0';
+            splashDot.setAttribute('fill', `var(--p-${safeCol}-hi)`);
+            splashDot.classList.add('active');
           }
-          if (streamGroup) {
-            setTimeout(() => streamGroup.remove(), 120);
-          }
-          if (srcNeckFlow) srcNeckFlow.remove();
-          if (dstRippleRing) dstRippleRing.remove();
 
-          srcSlot.style.transition = `transform ${returnMs}ms cubic-bezier(0.22, 1, 0.36, 1)`;
-          requestAnimationFrame(() => {
-            srcSlot.style.transform = '';
-          });
+          const startTime = performance.now();
 
-          setTimeout(() => {
-            srcSlot.classList.remove('pouring-source');
-            srcSlot.style.transition = '';
-            srcSlot.style.transformOrigin = '';
-            resolve();
-          }, returnMs + 15);
+          const step = (now) => {
+            if (settled) return;
+            try {
+              if (!srcSlot.isConnected || !dstSlot.isConnected) {
+                finish(true);
+                return;
+              }
+              const rawT = Math.min(1, (now - startTime) / pourMs);
+              const eased = rawT < 0.5 ? 2 * rawT * rawT : 1 - Math.pow(-2 * rawT + 2, 2) / 2;
+
+              const curTilt = startTilt + (endTilt - startTilt) * eased;
+              srcSlot.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) rotate(${curTilt.toFixed(2)}deg)`;
+
+              const curSrcTopY = srcStartTopY + (srcEndTopY - srcStartTopY) * eased;
+              if (srcDrainRect) {
+                srcDrainRect.setAttribute('y', (curSrcTopY - 0.5).toFixed(2));
+                srcDrainRect.setAttribute('height', Math.max(0, srcEndTopY - curSrcTopY + 1.4).toFixed(2));
+              }
+              if (srcNeckFlow) {
+                srcNeckFlow.setAttribute('height', Math.max(0, curSrcTopY - srcShape.rimRect.y + 6).toFixed(2));
+                const neckOpacity = rawT > 0.84 ? Math.max(0, (1 - rawT) / 0.16) : 0.94;
+                srcNeckFlow.setAttribute('opacity', neckOpacity.toFixed(2));
+              }
+              if (srcLiveMeniscus) {
+                srcLiveMeniscus.setAttribute('cy', curSrcTopY.toFixed(2));
+                if (srcEndLen === 0 && rawT > 0.85) {
+                  srcLiveMeniscus.setAttribute('opacity', Math.max(0, ((1 - rawT) / 0.15) * 0.75).toFixed(2));
+                }
+              }
+
+              const fillT = Math.max(0, Math.min(1, (rawT - 0.08) / 0.88));
+              const fillEased = fillT < 0.5 ? 2 * fillT * fillT : 1 - Math.pow(-2 * fillT + 2, 2) / 2;
+              const curDstTopY = dstStartTopY + (dstEndTopY - dstStartTopY) * fillEased;
+
+              if (dstRiseRect) {
+                dstRiseRect.setAttribute('y', (curDstTopY - 0.5).toFixed(2));
+                dstRiseRect.setAttribute('height', Math.max(0, dstStartTopY - curDstTopY + 1.8).toFixed(2));
+              }
+              if (dstLiveMeniscus) {
+                const ripple = Math.sin(rawT * Math.PI * 8) * 1.3;
+                dstLiveMeniscus.setAttribute('cy', curDstTopY.toFixed(2));
+                dstLiveMeniscus.setAttribute('ry', (4.5 + ripple).toFixed(2));
+              }
+              if (dstRippleRing) {
+                const ringPhase = (rawT * 3.5) % 1;
+                dstRippleRing.setAttribute('cy', curDstTopY.toFixed(2));
+                dstRippleRing.setAttribute('rx', (8 + ringPhase * 18).toFixed(1));
+                dstRippleRing.setAttribute('opacity', ((1 - ringPhase) * (rawT < 0.92 ? 0.65 : 0)).toFixed(2));
+              }
+
+              const rad = (curTilt * Math.PI) / 180;
+              const localLipX = pourFromRight ? -rimHalfPx : rimHalfPx;
+              const lipX = goalMouthX + localLipX * Math.cos(rad);
+              const lipY = goalMouthY + localLipX * Math.sin(rad);
+
+              const surfaceY = dstRect.top + (curDstTopY / dstVbH) * dstRect.height;
+
+              const headFrac = Math.min(1, rawT / 0.12);
+              const tailFrac = rawT > 0.86 ? (rawT - 0.86) / 0.14 : 0;
+
+              const streamTopX = lipX + (dstMouthX - lipX) * tailFrac;
+              const streamTopY = lipY + (surfaceY - lipY) * tailFrac;
+              const streamBotX = lipX + (dstMouthX - lipX) * headFrac;
+              const streamBotY = lipY + (surfaceY - lipY) * headFrac;
+              const ctrlX = dstMouthX;
+              const ctrlY = Math.min(streamBotY, streamTopY + 14);
+
+              const dStr = `M ${streamTopX.toFixed(1)} ${streamTopY.toFixed(1)} Q ${ctrlX.toFixed(1)} ${ctrlY.toFixed(1)} ${streamBotX.toFixed(1)} ${streamBotY.toFixed(1)}`;
+              if (streamPath) streamPath.setAttribute('d', dStr);
+              if (streamShine) streamShine.setAttribute('d', dStr);
+
+              if (splashDot) {
+                const splashVis = headFrac >= 0.95 && tailFrac < 0.85;
+                splashDot.setAttribute('cx', dstMouthX.toFixed(1));
+                splashDot.setAttribute('cy', surfaceY.toFixed(1));
+                splashDot.setAttribute('rx', (6 + Math.abs(Math.sin(rawT * 18)) * 4).toFixed(1));
+                splashDot.style.opacity = splashVis ? '0.78' : '0';
+              }
+
+              if (rawT < 1) {
+                rafId = requestAnimationFrame(step);
+              } else {
+                if (streamPath) streamPath.classList.remove('active');
+                if (streamShine) streamShine.classList.remove('active');
+                if (splashDot) {
+                  splashDot.classList.remove('active');
+                  splashDot.style.opacity = '0';
+                }
+                if (streamGroup) {
+                  const sg = streamGroup;
+                  streamGroup = null;
+                  addTimer(() => sg.remove(), 120);
+                }
+                if (srcNeckFlow) {
+                  srcNeckFlow.remove();
+                  srcNeckFlow = null;
+                }
+                if (dstRippleRing) {
+                  dstRippleRing.remove();
+                  dstRippleRing = null;
+                }
+
+                srcSlot.style.transition = `transform ${returnMs}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+                rafId = requestAnimationFrame(() => {
+                  rafId = null;
+                  if (settled) return;
+                  srcSlot.style.transform = '';
+                });
+
+                addTimer(() => finish(true), returnMs + 15);
+              }
+            } catch (_) {
+              finish(true);
+            }
+          };
+
+          rafId = requestAnimationFrame(step);
+        } catch (_) {
+          finish(true);
         }
-      };
-
-      requestAnimationFrame(step);
-    }, travelMs);
+      }, travelMs);
+    } catch (_) {
+      finish(true);
+    }
   });
 }
 

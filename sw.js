@@ -2,7 +2,8 @@
  * Fetches fresh updates automatically when online; serves complete cached app when offline.
  */
 
-const CACHE_NAME = 'moonlight-elixirs-v13';
+const CACHE_PREFIX = 'moonlight-elixirs-';
+const CACHE_NAME = `${CACHE_PREFIX}v14`;
 
 const CORE_ASSETS = [
   './',
@@ -24,9 +25,20 @@ const CORE_ASSETS = [
   './assets/icons/icon-512.png',
 ];
 
+let cachedCorePaths = null;
+function getCoreAssetPaths() {
+  if (!cachedCorePaths) {
+    cachedCorePaths = new Set(CORE_ASSETS.map((p) => new URL(p, self.registration.scope).pathname));
+  }
+  return cachedCorePaths;
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).then(() => self.skipWaiting())
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(CORE_ASSETS.map((asset) => new Request(asset, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -34,7 +46,9 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then((keys) =>
+        Promise.all(keys.filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE_NAME).map((k) => caches.delete(k)))
+      )
       .then(() => self.clients.claim())
   );
 });
@@ -42,15 +56,52 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
+  let url;
+  try {
+    url = new URL(event.request.url);
+  } catch (_) {
+    return;
+  }
+
+  const scopePath = new URL(self.registration.scope).pathname;
+  if (
+    (url.protocol !== 'http:' && url.protocol !== 'https:') ||
+    url.origin !== self.location.origin ||
+    !url.pathname.startsWith(scopePath)
+  ) {
+    return;
+  }
+
+  const isNavigate = event.request.mode === 'navigate';
+  const corePaths = getCoreAssetPaths();
+
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        if (response && response.status === 200 && response.type === 'basic') {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        if (response && response.ok && response.type === 'basic') {
+          if (corePaths.has(url.pathname) && url.search === '') {
+            const copy = response.clone();
+            event.waitUntil(
+              caches
+                .open(CACHE_NAME)
+                .then((cache) => cache.put(event.request, copy))
+                .catch(() => {})
+            );
+          }
+          return response;
+        }
+        if (response && !response.ok) {
+          return caches
+            .match(event.request, { ignoreSearch: isNavigate })
+            .then((cached) => cached || (isNavigate ? caches.match('./index.html') : null))
+            .then((fallback) => fallback || response);
         }
         return response;
       })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html')))
+      .catch(() =>
+        caches
+          .match(event.request, { ignoreSearch: isNavigate })
+          .then((cached) => cached || (isNavigate ? caches.match('./index.html') : Response.error()))
+      )
   );
 });

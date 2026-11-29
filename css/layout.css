@@ -67,15 +67,18 @@ body {
   display: flex;
   flex-direction: column;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
   transform: scale(0.985);
-  transition: opacity 0.32s var(--ease-spring), transform 0.32s var(--ease-spring);
+  transition: opacity 0.32s var(--ease-spring), transform 0.32s var(--ease-spring), visibility 0s linear 0.32s;
 }
 
 .screen.active {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
   transform: scale(1);
+  transition: opacity 0.32s var(--ease-spring), transform 0.32s var(--ease-spring), visibility 0s linear 0s;
 }
 
 /* ==================== HOME SCREEN ==================== */
@@ -373,8 +376,8 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: clamp(18px, 3.6vh, 42px);
-  padding: 12px 6px;
+  gap: var(--row-gap, clamp(18px, 3.6vh, 42px));
+  padding: 10px 6px;
   position: relative;
   min-height: 0;
   transition: opacity 0.28s ease, transform 0.28s var(--ease-spring);
@@ -391,7 +394,7 @@ body {
   align-items: flex-end;
   justify-content: center;
   gap: var(--bottle-gap, 24px);
-  padding: 14px 24px 16px;
+  padding: var(--shelf-pad-top, 14px) var(--shelf-pad-x, 24px) var(--shelf-pad-bot, 16px);
   max-width: 100%;
 }
 
@@ -508,22 +511,26 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity 0.26s ease;
+  transition: opacity 0.26s ease, visibility 0s linear 0.26s;
   z-index: 60;
 }
 
 .modal-backdrop.open {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
+  transition: opacity 0.26s ease, visibility 0s linear 0s;
 }
 
 .modal-card {
   width: 100%;
   max-width: 560px;
   max-height: 86vh;
+  max-height: min(86dvh, calc(100dvh - 32px - var(--safe-top) - var(--safe-bottom)));
   background: var(--surface-strong);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -570,6 +577,8 @@ body {
   padding: 32px 28px 28px;
   gap: 14px;
   align-items: center;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .win-emblem {
@@ -635,6 +644,8 @@ body {
   padding: 28px 26px 26px;
   gap: 12px;
   align-items: center;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .twist-intro-tabs {
@@ -931,6 +942,10 @@ body {
   border: 1px solid var(--border-subtle);
 }
 
+.setting-row-toggle {
+  cursor: pointer;
+}
+
 .setting-text {
   display: flex;
   flex-direction: column;
@@ -959,6 +974,11 @@ body {
   opacity: 0;
   width: 0;
   height: 0;
+}
+
+.switch input:focus-visible + .switch-track {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 3px;
 }
 
 .switch-track {
@@ -996,6 +1016,37 @@ body {
 .backup-row {
   display: flex;
   gap: 8px;
+}
+
+.win-unlock-equip {
+  margin-top: 6px;
+}
+
+.modal-lead {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+}
+
+.btn-backup {
+  padding: 8px 14px;
+  font-size: 0.82rem;
+}
+
+:is(
+  .icon-btn,
+  .btn-primary,
+  .btn-secondary,
+  .home-card-btn,
+  .dock-btn,
+  .choice-card,
+  .tab-btn,
+  .twist-pill,
+  .twist-tab-btn,
+  .daily-cell
+):focus-visible {
+  outline: 2px solid var(--accent-strong);
+  outline-offset: 3px;
 }
 
 /* Subtle heartfelt dedication at bottom of Settings */
@@ -1039,7 +1090,31 @@ body {
   .zen-grid {
     grid-template-columns: 1fr;
   }
-  .shelf-row {
-    padding: 10px 10px 14px;
+}
+
+@media (max-height: 560px) {
+  .win-card,
+  .twist-intro-card {
+    padding: 18px 20px;
+    gap: 8px;
+  }
+  .win-emblem {
+    font-size: 2rem;
+  }
+  .win-title {
+    font-size: 1.45rem;
+  }
+  .twist-preview-stage {
+    width: 86px;
+    height: 110px;
+    padding: 6px 8px;
+  }
+  .twist-intro-desc {
+    font-size: 0.86rem;
+    line-height: 1.38;
+  }
+  .twist-intro-tip {
+    padding: 8px 12px;
+    font-size: 0.78rem;
   }
 }

@@ -14,7 +14,9 @@ import {
   BOTTLE_STYLES,
   COLOR_LABELS,
   PALETTES,
+  POTION_COLORS,
   THEMES,
+  TWIST_CATALOG,
   getChapterForLevel,
   getNextUnlockMilestone,
   getTwistById,
@@ -47,6 +49,45 @@ import {
 } from './renderer.js';
 
 const STORAGE_KEY = 'moonlight-elixirs-save-v1';
+
+const VALID_THEME_IDS = new Set(THEMES.map((t) => t.id));
+const VALID_BOTTLE_STYLE_IDS = new Set(BOTTLE_STYLES.map((b) => b.id));
+const VALID_PALETTE_IDS = new Set(PALETTES.map((p) => p.id));
+const VALID_TWIST_IDS = new Set(TWIST_CATALOG.map((t) => t.id));
+const VALID_COLOR_IDS = new Set([...POTION_COLORS, 'starlight']);
+const VALID_MODES = new Set(['journey', 'zen', 'daily']);
+const VALID_ZEN_DIFFS = new Set(['breezy', 'relaxing', 'thoughtful', 'tricky']);
+const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function isPlainObject(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+  const proto = Object.getPrototypeOf(v);
+  return proto === Object.prototype || proto === null;
+}
+
+function ownColorLabel(colorId) {
+  return typeof colorId === 'string' && Object.hasOwn(COLOR_LABELS, colorId)
+    ? COLOR_LABELS[colorId]
+    : String(colorId || '');
+}
+
+function encodeUtf8Base64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin);
+}
+
+function decodeUtf8Base64(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+}
 
 const WIN_MESSAGES = [
   'Brew Perfected',
@@ -83,6 +124,234 @@ function defaultSave() {
   };
 }
 
+function sanitizeSettings(raw, fallback) {
+  const base = fallback || defaultSave().settings;
+  if (!isPlainObject(raw)) return { ...base };
+  return {
+    theme: typeof raw.theme === 'string' && VALID_THEME_IDS.has(raw.theme) ? raw.theme : base.theme,
+    bottleStyle:
+      typeof raw.bottleStyle === 'string' && VALID_BOTTLE_STYLE_IDS.has(raw.bottleStyle)
+        ? raw.bottleStyle
+        : base.bottleStyle,
+    palette: typeof raw.palette === 'string' && VALID_PALETTE_IDS.has(raw.palette) ? raw.palette : base.palette,
+    sfx: raw.sfx !== undefined ? Boolean(raw.sfx) : base.sfx,
+    showSymbols: raw.showSymbols !== undefined ? Boolean(raw.showSymbols) : base.showSymbols,
+    pureClassic: raw.pureClassic !== undefined ? Boolean(raw.pureClassic) : base.pureClassic,
+  };
+}
+
+function sanitizeDateArray(raw, maxLen = 4000) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  for (const item of raw) {
+    if (typeof item === 'string' && DATE_KEY_RE.test(item)) {
+      seen.add(item);
+      if (seen.size >= maxLen) break;
+    }
+  }
+  return Array.from(seen);
+}
+
+function sanitizeTwistArray(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  for (const item of raw) {
+    if (typeof item === 'string' && VALID_TWIST_IDS.has(item)) {
+      seen.add(item);
+    }
+  }
+  return Array.from(seen);
+}
+
+function sanitizeBottle(raw, idx) {
+  if (!isPlainObject(raw)) return null;
+  const capacity = raw.capacity;
+  if (!Number.isInteger(capacity) || capacity < 1 || capacity > 16) return null;
+  if (!Array.isArray(raw.layers) || raw.layers.length > capacity) return null;
+  const layers = [];
+  for (const c of raw.layers) {
+    if (typeof c !== 'string' || !VALID_COLOR_IDS.has(c)) return null;
+    layers.push(c);
+  }
+
+  let lockedByColor = null;
+  if (raw.lockedByColor !== undefined && raw.lockedByColor !== null) {
+    if (typeof raw.lockedByColor !== 'string' || !VALID_COLOR_IDS.has(raw.lockedByColor)) return null;
+    lockedByColor = raw.lockedByColor;
+  }
+
+  let targetColor = null;
+  if (raw.targetColor !== undefined && raw.targetColor !== null) {
+    if (typeof raw.targetColor !== 'string' || !VALID_COLOR_IDS.has(raw.targetColor)) return null;
+    targetColor = raw.targetColor;
+  }
+
+  let recipe = null;
+  if (raw.recipe !== undefined && raw.recipe !== null) {
+    if (!Array.isArray(raw.recipe) || raw.recipe.length > capacity) return null;
+    recipe = [];
+    for (const c of raw.recipe) {
+      if (typeof c !== 'string' || !VALID_COLOR_IDS.has(c)) return null;
+      recipe.push(c);
+    }
+  }
+
+  let blend = null;
+  if (raw.blend !== undefined && raw.blend !== null) {
+    if (!isPlainObject(raw.blend)) return null;
+    if (!Array.isArray(raw.blend.colors) || raw.blend.colors.length !== 2) return null;
+    if (!raw.blend.colors.every((c) => typeof c === 'string' && VALID_COLOR_IDS.has(c))) return null;
+    if (typeof raw.blend.result !== 'string' || !VALID_COLOR_IDS.has(raw.blend.result)) return null;
+    const perColor = Number.isInteger(raw.blend.perColor) && raw.blend.perColor >= 1 && raw.blend.perColor <= 8
+      ? raw.blend.perColor
+      : 2;
+    blend = {
+      colors: raw.blend.colors.slice(),
+      perColor,
+      result: raw.blend.result,
+      brewed: Boolean(raw.blend.brewed),
+    };
+  }
+
+  const hiddenCount =
+    Number.isInteger(raw.hiddenCount) && raw.hiddenCount >= 0
+      ? Math.min(raw.hiddenCount, layers.length)
+      : 0;
+
+  const hiddenIndices = [];
+  if (Array.isArray(raw.hiddenIndices)) {
+    const hiSet = new Set();
+    for (const hi of raw.hiddenIndices) {
+      if (Number.isInteger(hi) && hi >= 0 && hi < layers.length && !hiSet.has(hi)) {
+        hiSet.add(hi);
+        hiddenIndices.push(hi);
+      }
+    }
+  }
+
+  const frostMoves =
+    Number.isInteger(raw.frostMoves) && raw.frostMoves >= 0 && raw.frostMoves <= 100
+      ? raw.frostMoves
+      : 0;
+
+  return {
+    id: Number.isInteger(raw.id) && raw.id >= 0 ? raw.id : idx,
+    capacity,
+    layers,
+    hiddenCount,
+    hiddenIndices,
+    locked: Boolean(raw.locked),
+    lockedByColor,
+    frostMoves,
+    targetColor,
+    stagingOnly: Boolean(raw.stagingOnly),
+    pourOnly: Boolean(raw.pourOnly),
+    recipe,
+    blend,
+    isExtra: Boolean(raw.isExtra),
+  };
+}
+
+function sanitizeState(raw) {
+  if (!isPlainObject(raw)) return null;
+  if (!Array.isArray(raw.bottles) || raw.bottles.length < 1 || raw.bottles.length > 30) return null;
+  const bottles = [];
+  for (let i = 0; i < raw.bottles.length; i++) {
+    const b = sanitizeBottle(raw.bottles[i], i);
+    if (!b) return null;
+    bottles.push(b);
+  }
+  const extraAdded =
+    Number.isInteger(raw.extraAdded) && raw.extraAdded >= 0 && raw.extraAdded <= MAX_EXTRA_BOTTLES
+      ? raw.extraAdded
+      : 0;
+  const movesCount =
+    Number.isInteger(raw.movesCount) && raw.movesCount >= 0 && raw.movesCount <= 1000000
+      ? raw.movesCount
+      : 0;
+  return { bottles, extraAdded, movesCount };
+}
+
+function sanitizeSession(raw) {
+  if (!isPlainObject(raw) || typeof raw.mode !== 'string' || !VALID_MODES.has(raw.mode)) return null;
+  const state = sanitizeState(raw.state);
+  if (!state) return null;
+  const initialState = raw.initialState ? sanitizeState(raw.initialState) : cloneState(state);
+  if (!initialState) return null;
+
+  let levelNum = null;
+  if (raw.mode === 'journey') {
+    if (!Number.isInteger(raw.levelNum) || raw.levelNum < 1 || raw.levelNum > 1000000) return null;
+    levelNum = raw.levelNum;
+  }
+
+  let dateKey = null;
+  if (raw.mode === 'daily') {
+    if (typeof raw.dateKey !== 'string' || !DATE_KEY_RE.test(raw.dateKey)) return null;
+    dateKey = raw.dateKey;
+  }
+
+  const zenDifficulty =
+    raw.mode === 'zen'
+      ? typeof raw.zenDifficulty === 'string' && VALID_ZEN_DIFFS.has(raw.zenDifficulty)
+        ? raw.zenDifficulty
+        : 'relaxing'
+      : undefined;
+
+  const undoStack = [];
+  if (Array.isArray(raw.undoStack)) {
+    const slice = raw.undoStack.slice(-200);
+    for (const snap of slice) {
+      const cleanSnap = sanitizeState(snap);
+      if (cleanSnap) undoStack.push(cleanSnap);
+    }
+  }
+
+  const out = {
+    mode: raw.mode,
+    title: typeof raw.title === 'string' ? raw.title.slice(0, 120) : raw.mode === 'journey' ? `Level ${levelNum}` : 'Potion Shelf',
+    chapter: typeof raw.chapter === 'string' ? raw.chapter.slice(0, 120) : '',
+    subtitle: typeof raw.subtitle === 'string' ? raw.subtitle.slice(0, 160) : null,
+    twistBadge: typeof raw.twistBadge === 'string' ? raw.twistBadge.slice(0, 80) : null,
+    introTwistId:
+      typeof raw.introTwistId === 'string' && VALID_TWIST_IDS.has(raw.introTwistId) ? raw.introTwistId : null,
+    isFinale: Boolean(raw.isFinale),
+    winCommitted: Boolean(raw.winCommitted),
+    state,
+    initialState,
+    undoStack,
+  };
+  if (levelNum !== null) out.levelNum = levelNum;
+  if (dateKey !== null) out.dateKey = dateKey;
+  if (zenDifficulty !== undefined) out.zenDifficulty = zenDifficulty;
+  return out;
+}
+
+function sanitizeSave(raw) {
+  const base = defaultSave();
+  if (!isPlainObject(raw)) return base;
+  const highestCompletedLevel =
+    Number.isInteger(raw.highestCompletedLevel) &&
+    raw.highestCompletedLevel >= 0 &&
+    raw.highestCompletedLevel <= 1000000
+      ? raw.highestCompletedLevel
+      : 0;
+  const currentJourneyLevel =
+    Number.isInteger(raw.currentJourneyLevel) &&
+    raw.currentJourneyLevel >= 1 &&
+    raw.currentJourneyLevel <= 1000000
+      ? raw.currentJourneyLevel
+      : 1;
+  return {
+    highestCompletedLevel,
+    currentJourneyLevel,
+    dailyCompleted: sanitizeDateArray(raw.dailyCompleted),
+    seenTwists: sanitizeTwistArray(raw.seenTwists),
+    settings: sanitizeSettings(raw.settings, base.settings),
+    activeSession: raw.activeSession ? sanitizeSession(raw.activeSession) : null,
+  };
+}
+
 class MoonlightApp {
   constructor() {
     this.save = this._loadSave();
@@ -95,6 +364,8 @@ class MoonlightApp {
     this.levelWonPending = false;
     this.pendingResize = false;
     this.sessionToken = 0;
+    this.pourAbortController = null;
+    this.lastFocusedElement = null;
     this.collectionTab = 'themes';
     this.toastTimer = null;
     this.twistPopupTimer = null;
@@ -110,7 +381,12 @@ class MoonlightApp {
     this._registerServiceWorker();
 
     // Resume mid-level automatically if player had made moves, otherwise show serene Home screen
-    if (this.save.activeSession && this.save.activeSession.state && this.save.activeSession.state.movesCount > 0 && !isLevelWon(this.save.activeSession.state)) {
+    if (
+      this.save.activeSession &&
+      this.save.activeSession.state &&
+      this.save.activeSession.state.movesCount > 0 &&
+      !isLevelWon(this.save.activeSession.state)
+    ) {
       this.session = this.save.activeSession;
       this._openGameplayScreen();
     } else {
@@ -122,6 +398,7 @@ class MoonlightApp {
   _cacheDom() {
     const q = (id) => document.getElementById(id);
     this.dom = {
+      appRoot: q('app-root'),
       sparkleCanvas: q('sparkle-canvas'),
       homeScreen: q('home-screen'),
       gameScreen: q('game-screen'),
@@ -207,14 +484,7 @@ class MoonlightApp {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return defaultSave();
-      const parsed = JSON.parse(raw);
-      const base = defaultSave();
-      return {
-        ...base,
-        ...parsed,
-        seenTwists: Array.isArray(parsed.seenTwists) ? parsed.seenTwists : [],
-        settings: { ...base.settings, ...(parsed.settings || {}) },
-      };
+      return sanitizeSave(JSON.parse(raw));
     } catch (_) {
       return defaultSave();
     }
@@ -244,12 +514,15 @@ class MoonlightApp {
   }
 
   _bindEvents() {
-    // Unlock iOS Web Audio on first touch/click anywhere
-    const unlockOnce = () => {
-      sound.unlockFromGesture();
-      window.removeEventListener('pointerdown', unlockOnce);
-    };
-    window.addEventListener('pointerdown', unlockOnce, { passive: true });
+    // Keep iOS / iPadOS Web Audio alive across first gesture, lock screen, and app switches
+    const resumeAudio = () => sound.resumeIfNeeded();
+    window.addEventListener('pointerdown', resumeAudio, { passive: true });
+    window.addEventListener('touchend', resumeAudio, { passive: true });
+    window.addEventListener('keydown', resumeAudio, { passive: true });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) sound.resumeIfNeeded();
+    });
+    window.addEventListener('pageshow', resumeAudio);
 
     // Home actions
     this.dom.homePlayBtn.addEventListener('click', () => this._startOrContinueJourney());
@@ -291,26 +564,35 @@ class MoonlightApp {
     // Win actions
     this.dom.winNextBtn.addEventListener('click', () => this._handleWinNext());
     this.dom.winHomeBtn.addEventListener('click', () => {
-      this._closeAllModals();
+      this._closeAllModals(false);
       this._renderHome();
       this._showScreen('home');
     });
 
     // Twist discovery modal action
     if (this.dom.twistIntroClose) {
-      this.dom.twistIntroClose.addEventListener('click', () => this._closeAllModals());
+      this.dom.twistIntroClose.addEventListener('click', () => this._closeAllModals(true));
     }
 
-    // Modal close buttons & backdrop taps
+    // Modal close buttons, Escape key & backdrop taps
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
-      btn.addEventListener('click', () => this._closeAllModals());
+      btn.addEventListener('click', () => this._closeAllModals(true));
     });
     document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
       backdrop.addEventListener('click', (e) => {
         if (e.target === backdrop && backdrop.id !== 'win-modal') {
-          this._closeAllModals();
+          this._closeAllModals(true);
         }
       });
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const openModal = document.querySelector('.modal-backdrop.open');
+        if (openModal && openModal.id !== 'win-modal') {
+          e.preventDefault();
+          this._closeAllModals(true);
+        }
+      }
     });
 
     // Collection tabs
@@ -325,7 +607,7 @@ class MoonlightApp {
     // Zen difficulty cards
     this.dom.zenCards.forEach((card) => {
       card.addEventListener('click', () => {
-        this._closeAllModals();
+        this._closeAllModals(false);
         this._startZenLevel(card.dataset.zen);
       });
     });
@@ -377,18 +659,63 @@ class MoonlightApp {
   }
 
   _showScreen(which) {
-    this.dom.homeScreen.classList.toggle('active', which === 'home');
-    this.dom.gameScreen.classList.toggle('active', which === 'game');
+    const isHome = which === 'home';
+    this.dom.homeScreen.classList.toggle('active', isHome);
+    this.dom.homeScreen.inert = !isHome;
+    this.dom.homeScreen.setAttribute('aria-hidden', isHome ? 'false' : 'true');
+
+    this.dom.gameScreen.classList.toggle('active', !isHome);
+    this.dom.gameScreen.inert = isHome;
+    this.dom.gameScreen.setAttribute('aria-hidden', isHome ? 'true' : 'false');
   }
 
   _openModal(modalKey) {
-    this._closeAllModals();
+    const alreadyOpen = document.querySelector('.modal-backdrop.open');
+    if (!alreadyOpen && document.activeElement instanceof HTMLElement) {
+      this.lastFocusedElement = document.activeElement;
+    }
+    this._closeAllModals(false);
     const el = this.dom[modalKey];
-    if (el) el.classList.add('open');
+    if (!el) return;
+    el.inert = false;
+    el.setAttribute('aria-hidden', 'false');
+    el.classList.add('open');
+    if (this.dom.appRoot) {
+      this.dom.appRoot.inert = true;
+      this.dom.appRoot.setAttribute('aria-hidden', 'true');
+    }
+    requestAnimationFrame(() => {
+      if (!el.classList.contains('open')) return;
+      const target = el.querySelector(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      if (target && typeof target.focus === 'function') {
+        target.focus({ preventScroll: true });
+      }
+    });
   }
 
-  _closeAllModals() {
-    document.querySelectorAll('.modal-backdrop.open').forEach((el) => el.classList.remove('open'));
+  _closeAllModals(restoreFocus = true) {
+    document.querySelectorAll('.modal-backdrop').forEach((el) => {
+      el.classList.remove('open');
+      el.inert = true;
+      el.setAttribute('aria-hidden', 'true');
+    });
+    if (this.dom.appRoot) {
+      this.dom.appRoot.inert = false;
+      this.dom.appRoot.setAttribute('aria-hidden', 'false');
+    }
+    if (restoreFocus) {
+      const prev = this.lastFocusedElement;
+      this.lastFocusedElement = null;
+      if (prev && prev.isConnected && typeof prev.focus === 'function') {
+        requestAnimationFrame(() => {
+          if (!document.querySelector('.modal-backdrop.open')) {
+            prev.focus({ preventScroll: true });
+          }
+        });
+      }
+    }
   }
 
   _toggleMute() {
@@ -533,7 +860,7 @@ class MoonlightApp {
         ? 'Chapter Finale · Active Twists'
         : 'Active Twists on This Shelf';
       tabsEl.classList.remove('hidden');
-      tabsEl.innerHTML = '';
+      tabsEl.replaceChildren();
 
       multiIds.forEach((id) => {
         const item = getTwistById(id);
@@ -560,7 +887,7 @@ class MoonlightApp {
     } else {
       if (tabsEl) {
         tabsEl.classList.add('hidden');
-        tabsEl.innerHTML = '';
+        tabsEl.replaceChildren();
       }
       this.dom.twistIntroKicker.textContent = isFirstTime
         ? 'New Twist Discovered'
@@ -610,6 +937,22 @@ class MoonlightApp {
 
   _resetPourTracking() {
     this.sessionToken += 1;
+    if (this.twistPopupTimer) {
+      clearTimeout(this.twistPopupTimer);
+      this.twistPopupTimer = null;
+    }
+    if (this.winAdvanceTimer) {
+      clearTimeout(this.winAdvanceTimer);
+      this.winAdvanceTimer = null;
+    }
+    if (this.winFadeTimer) {
+      clearTimeout(this.winFadeTimer);
+      this.winFadeTimer = null;
+    }
+    if (this.pourAbortController) {
+      this.pourAbortController.abort();
+      this.pourAbortController = null;
+    }
     this.activePourCount = 0;
     this.busyBottles.clear();
     this.levelWonPending = false;
@@ -645,7 +988,7 @@ class MoonlightApp {
     this.dom.gameLevelTitle.textContent = this.session.title;
 
     const sub = this.dom.gameChapterSub;
-    sub.innerHTML = '';
+    sub.replaceChildren();
     const chSpan = document.createElement('span');
     chSpan.textContent = this.session.chapter;
     sub.appendChild(chSpan);
@@ -693,28 +1036,38 @@ class MoonlightApp {
     const bottles = state.bottles;
     const stage = this.dom.boardStage;
 
-    const rect = stage.getBoundingClientRect();
-    const stageW = rect.width || window.innerWidth;
-    const stageH = rect.height || window.innerHeight * 0.65;
+    const stageW = stage.clientWidth || window.innerWidth;
+    const stageH = stage.clientHeight || window.innerHeight * 0.65;
     const hasGiantVat = bottles.some((b) => Boolean(b.pourOnly));
     const metrics = computeLayoutMetrics(bottles.length, stageW, stageH, hasGiantVat);
 
     stage.style.setProperty('--bottle-w', `${metrics.bottleW}px`);
     stage.style.setProperty('--bottle-h', `${metrics.bottleH}px`);
     stage.style.setProperty('--bottle-gap', `${metrics.gap}px`);
+    stage.style.setProperty('--row-gap', `${metrics.rowGap}px`);
+    stage.style.setProperty('--shelf-pad-x', `${metrics.shelfPadX}px`);
+    stage.style.setProperty('--shelf-pad-top', `${metrics.shelfPadTop}px`);
+    stage.style.setProperty('--shelf-pad-bot', `${metrics.shelfPadBot}px`);
 
     const hasVariableCap = hasMixedBottleCapacities(bottles);
 
-    // Split into 1 or 2 balanced rows
-    const rowSplits =
-      metrics.rows === 1
-        ? [bottles.map((b, i) => ({ b, i }))]
-        : [
-            bottles.slice(0, metrics.maxPerRow).map((b, i) => ({ b, i })),
-            bottles.slice(metrics.maxPerRow).map((b, i) => ({ b, i: i + metrics.maxPerRow })),
-          ];
+    // Split evenly into 1, 2, or 3 balanced rows
+    const rowSplits = [];
+    const baseSize = Math.floor(bottles.length / metrics.rows);
+    const extra = bottles.length % metrics.rows;
+    let offset = 0;
+    for (let r = 0; r < metrics.rows; r++) {
+      const count = baseSize + (r < extra ? 1 : 0);
+      const rowItems = [];
+      for (let k = 0; k < count; k++) {
+        const idx = offset + k;
+        rowItems.push({ b: bottles[idx], i: idx });
+      }
+      if (rowItems.length > 0) rowSplits.push(rowItems);
+      offset += count;
+    }
 
-    stage.innerHTML = '';
+    stage.replaceChildren();
     for (const rowItems of rowSplits) {
       const rowEl = document.createElement('div');
       rowEl.className = 'shelf-row';
@@ -789,7 +1142,7 @@ class MoonlightApp {
     if (this.selectedIdx === -1) {
       if (tapped.pourOnly) {
         if (!isBottleComplete(tapped)) {
-          const cName = COLOR_LABELS[tapped.targetColor] || tapped.targetColor || 'matching';
+          const cName = tapped.targetColor ? ownColorLabel(tapped.targetColor) : 'matching';
           sound.playInvalid();
           this._nudgeBottle(idx);
           this._showToast(`Too heavy to lift — pour ${cName} elixirs into this vat`);
@@ -857,6 +1210,7 @@ class MoonlightApp {
     this._markBottleBusy(idx, 1);
     if (result.won) {
       this.levelWonPending = true;
+      this._commitSessionWin();
     }
     this._persistSave();
     this._syncSelectionAndHints();
@@ -866,30 +1220,39 @@ class MoonlightApp {
     const dstSlot = this.dom.boardStage.querySelector(`.bottle-slot[data-index="${idx}"]`);
     const fillRatioAfter = result.state.bottles[idx].layers.length / result.state.bottles[idx].capacity;
 
-    await animatePourSequence({
-      srcSlot,
-      dstSlot,
-      srcBottle: prevSnapshot.bottles[fromIdx],
-      dstBottle: prevSnapshot.bottles[idx],
-      colorId: result.color,
-      movedCount: result.movedCount,
-      styleId: this.save.settings.bottleStyle,
-      onPourStart: () => {
-        if (token !== this.sessionToken) return;
-        sound.playPour(result.movedCount, fillRatioAfter);
-        if (result.revealedInSource) {
-          setTimeout(() => {
-            if (token === this.sessionToken) sound.playShimmer();
-          }, 340);
-        }
-      },
-    });
+    if (!this.pourAbortController) {
+      this.pourAbortController = new AbortController();
+    }
+
+    try {
+      await animatePourSequence({
+        srcSlot,
+        dstSlot,
+        srcBottle: prevSnapshot.bottles[fromIdx],
+        dstBottle: prevSnapshot.bottles[idx],
+        colorId: result.color,
+        movedCount: result.movedCount,
+        styleId: this.save.settings.bottleStyle,
+        signal: this.pourAbortController.signal,
+        onPourStart: () => {
+          if (token !== this.sessionToken) return;
+          sound.playPour(result.movedCount, fillRatioAfter);
+          if (result.revealedInSource) {
+            setTimeout(() => {
+              if (token === this.sessionToken) sound.playShimmer();
+            }, 340);
+          }
+        },
+      });
+    } finally {
+      if (token === this.sessionToken) {
+        this.activePourCount = Math.max(0, this.activePourCount - 1);
+        this._markBottleBusy(fromIdx, -1);
+        this._markBottleBusy(idx, -1);
+      }
+    }
 
     if (token !== this.sessionToken || !this.session) return;
-
-    this.activePourCount = Math.max(0, this.activePourCount - 1);
-    this._markBottleBusy(fromIdx, -1);
-    this._markBottleBusy(idx, -1);
 
     // Refresh only the affected slots in place so any other concurrent pours continue undisturbed!
     const currentState = this.session.state;
@@ -927,7 +1290,7 @@ class MoonlightApp {
     // Blending Cauldron brewed!
     if (result.brewedCauldronIdx !== -1) {
       const brewedBottle = currentState.bottles[result.brewedCauldronIdx];
-      const brewedName = COLOR_LABELS[brewedBottle.blend.result] || brewedBottle.blend.result;
+      const brewedName = ownColorLabel(brewedBottle.blend.result);
       const cSlot = this.dom.boardStage.querySelector(
         `.bottle-slot[data-index="${result.brewedCauldronIdx}"]`
       );
@@ -996,7 +1359,7 @@ class MoonlightApp {
           if (detail.kind === 'corked-empty') {
             lastMsg = 'Corked reserve popped open! ✦';
           } else if (detail.kind === 'color-seal') {
-            const cName = COLOR_LABELS[detail.color] || detail.color;
+            const cName = ownColorLabel(detail.color);
             lastMsg = `${cName} gemstone seal melted! ✦`;
           } else {
             lastMsg = 'Velvet ribbon untied ✦';
@@ -1014,7 +1377,9 @@ class MoonlightApp {
 
     // Level Won (wait for any other overlapping pours to land cleanly before advancing)
     if (this.levelWonPending && this.activePourCount === 0) {
-      this.winAdvanceTimer = setTimeout(() => this._handleLevelWin(), 380);
+      this.winAdvanceTimer = setTimeout(() => {
+        if (token === this.sessionToken) this._handleLevelWin();
+      }, 380);
       return;
     }
 
@@ -1026,7 +1391,7 @@ class MoonlightApp {
 
   _lockedFeedbackMessage(bottle) {
     if (bottle.lockedByColor) {
-      const cName = COLOR_LABELS[bottle.lockedByColor] || bottle.lockedByColor;
+      const cName = ownColorLabel(bottle.lockedByColor);
       return `Complete the ${cName} flask to melt this seal`;
     }
     if (bottle.frostMoves > 0) {
@@ -1042,15 +1407,15 @@ class MoonlightApp {
     if (!src || !dst) return null;
     const srcColor = getTopColor(src);
     if (dst.recipe && dst.layers.length < dst.recipe.length) {
-      const needed = COLOR_LABELS[dst.recipe[dst.layers.length]] || dst.recipe[dst.layers.length];
+      const needed = ownColorLabel(dst.recipe[dst.layers.length]);
       return `Recipe flask needs ${needed} next`;
     }
     if (dst.blend && !dst.blend.brewed) {
       const [cA, cB] = dst.blend.colors;
-      return `Cauldron blends 2 ${COLOR_LABELS[cA] || cA} + 2 ${COLOR_LABELS[cB] || cB}`;
+      return `Cauldron blends 2 ${ownColorLabel(cA)} + 2 ${ownColorLabel(cB)}`;
     }
     if (dst.targetColor && srcColor !== dst.targetColor) {
-      const targetName = COLOR_LABELS[dst.targetColor] || dst.targetColor;
+      const targetName = ownColorLabel(dst.targetColor);
       return dst.pourOnly
         ? `Grand Vat only accepts ${targetName}`
         : `Crested flask only accepts ${targetName}`;
@@ -1161,14 +1526,11 @@ class MoonlightApp {
   }
 
   // ==================== LEVEL COMPLETION ====================
-  _handleLevelWin() {
-    if (!this.session) return;
-    sound.playLevelWin();
-    this.sparkles.celebrateWin();
+  _commitSessionWin() {
+    if (!this.session || this.session.winCommitted) return;
+    this.session.winCommitted = true;
 
-    const msg = WIN_MESSAGES[(this.session.levelNum || this.session.state.movesCount) % WIN_MESSAGES.length];
     let newlyUnlocked = [];
-
     if (this.session.mode === 'journey') {
       const completedNum = this.session.levelNum;
       const wasNewHighest = completedNum > this.save.highestCompletedLevel;
@@ -1177,20 +1539,36 @@ class MoonlightApp {
         newlyUnlocked = getUnlockAtLevel(completedNum + 1);
       }
       this.save.currentJourneyLevel = completedNum + 1;
-      this.dom.winSub.textContent = `Level ${completedNum} · ${this.session.chapter}`;
-      this.dom.winNextBtn.textContent = `Next Level (${completedNum + 1})`;
     } else if (this.session.mode === 'daily') {
       if (!this.save.dailyCompleted.includes(this.session.dateKey)) {
         this.save.dailyCompleted.push(this.session.dateKey);
       }
+    }
+    this.session.newlyUnlocked = newlyUnlocked;
+  }
+
+  _handleLevelWin() {
+    if (!this.session) return;
+    this._commitSessionWin();
+    this._persistSave();
+
+    sound.playLevelWin();
+    this.sparkles.celebrateWin();
+
+    const msg = WIN_MESSAGES[(this.session.levelNum || this.session.state.movesCount) % WIN_MESSAGES.length];
+    const newlyUnlocked = Array.isArray(this.session.newlyUnlocked) ? this.session.newlyUnlocked : [];
+
+    if (this.session.mode === 'journey') {
+      const completedNum = this.session.levelNum;
+      this.dom.winSub.textContent = `Level ${completedNum} · ${this.session.chapter}`;
+      this.dom.winNextBtn.textContent = `Next Level (${completedNum + 1})`;
+    } else if (this.session.mode === 'daily') {
       this.dom.winSub.textContent = `Daily Elixir · ${this.session.dateKey}`;
       this.dom.winNextBtn.textContent = 'Daily Calendar';
     } else {
       this.dom.winSub.textContent = `${this.session.title} Complete`;
       this.dom.winNextBtn.textContent = 'Brew Another';
     }
-
-    this._persistSave();
 
     // Only interrupt flow with a popup when a new cosmetic gift is unlocked!
     if (newlyUnlocked.length > 0) {
@@ -1227,9 +1605,12 @@ class MoonlightApp {
       this.session.mode === 'daily' ? 'Daily Elixir Complete ☾' : `${msg} ✦`;
     this._showToast(toastText);
 
+    const token = this.sessionToken;
     this.winAdvanceTimer = setTimeout(() => {
+      if (token !== this.sessionToken) return;
       this.dom.boardStage.classList.add('transitioning');
       this.winFadeTimer = setTimeout(() => {
+        if (token !== this.sessionToken) return;
         this.isAnimating = false;
         this._handleWinNext();
         requestAnimationFrame(() => {
@@ -1240,7 +1621,7 @@ class MoonlightApp {
   }
 
   _handleWinNext() {
-    this._closeAllModals();
+    this._closeAllModals(false);
     if (!this.session) {
       this._loadCampaignLevel(this.save.currentJourneyLevel);
       return;
@@ -1262,7 +1643,7 @@ class MoonlightApp {
 
   _renderCollectionGrid() {
     const grid = this.dom.collectionGrid;
-    grid.innerHTML = '';
+    grid.replaceChildren();
     const unlockedLevel = Math.max(1, this.save.highestCompletedLevel + 1);
 
     if (this.collectionTab === 'themes') {
@@ -1356,7 +1737,12 @@ class MoonlightApp {
 
       const title = document.createElement('div');
       title.className = 'choice-name';
-      title.innerHTML = `<span>${name}</span><span>${selected ? '✦' : locked ? '🔒' : ''}</span>`;
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = name;
+      const badgeSpan = document.createElement('span');
+      badgeSpan.setAttribute('aria-hidden', 'true');
+      badgeSpan.textContent = selected ? '✦' : locked ? '🔒' : '';
+      title.append(nameSpan, badgeSpan);
       info.appendChild(title);
 
       const desc = document.createElement('div');
@@ -1371,7 +1757,12 @@ class MoonlightApp {
 
     const title = document.createElement('div');
     title.className = 'choice-name';
-    title.innerHTML = `<span>${name}</span><span>${selected ? '✦' : locked ? '🔒' : ''}</span>`;
+    const nameSpan = document.createElement('span');
+    nameSpan.textContent = name;
+    const badgeSpan = document.createElement('span');
+    badgeSpan.setAttribute('aria-hidden', 'true');
+    badgeSpan.textContent = selected ? '✦' : locked ? '🔒' : '';
+    title.append(nameSpan, badgeSpan);
     btn.appendChild(title);
 
     const desc = document.createElement('div');
@@ -1397,7 +1788,7 @@ class MoonlightApp {
   // ==================== DAILY ELIXIR CALENDAR ====================
   _openDailyModal() {
     const grid = this.dom.dailyGrid;
-    grid.innerHTML = '';
+    grid.replaceChildren();
 
     const todayKey = getTodayKey();
     const days = [];
@@ -1427,13 +1818,21 @@ class MoonlightApp {
       if (day.isToday) cell.classList.add('today');
       if (day.done) cell.classList.add('done');
 
-      cell.innerHTML = `
-        <span class="daily-cell-dow">${day.isToday ? 'Today' : day.dow}</span>
-        <span>${day.dayNum}</span>
-        <span class="daily-cell-mark">${day.done ? '☾' : ''}</span>
-      `;
+      const dowSpan = document.createElement('span');
+      dowSpan.className = 'daily-cell-dow';
+      dowSpan.textContent = day.isToday ? 'Today' : day.dow;
+
+      const numSpan = document.createElement('span');
+      numSpan.textContent = String(day.dayNum);
+
+      const markSpan = document.createElement('span');
+      markSpan.className = 'daily-cell-mark';
+      markSpan.setAttribute('aria-hidden', 'true');
+      markSpan.textContent = day.done ? '☾' : '';
+
+      cell.append(dowSpan, numSpan, markSpan);
       cell.addEventListener('click', () => {
-        this._closeAllModals();
+        this._closeAllModals(false);
         this._startDailyLevel(day.key);
       });
       grid.appendChild(cell);
@@ -1462,7 +1861,7 @@ class MoonlightApp {
       t: this.save.seenTwists,
       s: this.save.settings,
     };
-    const code = btoa(unescape(encodeURIComponent(JSON.stringify(compact))));
+    const code = encodeUtf8Base64(JSON.stringify(compact));
     try {
       await navigator.clipboard.writeText(code);
       this._showToast('Progress backup code copied');
@@ -1474,19 +1873,44 @@ class MoonlightApp {
   _importSaveCode() {
     const input = window.prompt('Paste your Moonlight Elixirs backup code:');
     if (!input) return;
+    const trimmed = input.trim();
+    if (!trimmed || trimmed.length > 65536) {
+      this._showToast('Could not read that backup code');
+      return;
+    }
     try {
-      const parsed = JSON.parse(decodeURIComponent(escape(atob(input.trim()))));
-      if (typeof parsed.c !== 'number') throw new Error('Invalid code');
+      const parsed = JSON.parse(decodeUtf8Base64(trimmed));
+      if (!isPlainObject(parsed)) throw new Error('Invalid code');
+      if (!Number.isInteger(parsed.c) || parsed.c < 1 || parsed.c > 1000000) {
+        throw new Error('Invalid code');
+      }
+      if (
+        parsed.h !== undefined &&
+        (!Number.isInteger(parsed.h) || parsed.h < 0 || parsed.h > 1000000)
+      ) {
+        throw new Error('Invalid code');
+      }
+
+      this._cancelPendingAdvance();
+      this.session = null;
+      this.save.activeSession = null;
       this.save.highestCompletedLevel = parsed.h || 0;
-      this.save.currentJourneyLevel = Math.max(1, parsed.c || 1);
-      this.save.dailyCompleted = Array.isArray(parsed.d) ? parsed.d : [];
-      if (Array.isArray(parsed.t)) this.save.seenTwists = parsed.t;
-      if (parsed.s) this.save.settings = { ...this.save.settings, ...parsed.s };
+      this.save.currentJourneyLevel = parsed.c;
+      this.save.dailyCompleted = Array.isArray(parsed.d) ? sanitizeDateArray(parsed.d) : [];
+      if (Array.isArray(parsed.t)) {
+        this.save.seenTwists = sanitizeTwistArray(parsed.t);
+      }
+      if (isPlainObject(parsed.s)) {
+        this.save.settings = sanitizeSettings(parsed.s, this.save.settings);
+      }
+
       this._applyVisualSettings();
       this._applyAudioSettings();
       this._syncSettingsUi();
       this._persistSave();
+      this._closeAllModals(false);
       this._renderHome();
+      this._showScreen('home');
       this._showToast('Progress restored ✦');
     } catch (_) {
       this._showToast('Could not read that backup code');
@@ -1495,5 +1919,5 @@ class MoonlightApp {
 }
 
 window.addEventListener('DOMContentLoaded', () => {
-  window.__moonlightApp = new MoonlightApp();
+  new MoonlightApp();
 });
