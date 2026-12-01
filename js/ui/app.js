@@ -659,14 +659,11 @@ class MoonlightApp {
     window.addEventListener('touchend', resumeAudio, { passive: true });
     window.addEventListener('keydown', resumeAudio, { passive: true });
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) {
-        this._persistSave();
-      } else {
+      if (!document.hidden) {
         sound.resumeIfNeeded(false);
         this._handleAppResume();
       }
     });
-    window.addEventListener('pagehide', () => this._persistSave());
     window.addEventListener('pageshow', () => {
       sound.resumeIfNeeded(false);
       this._handleAppResume();
