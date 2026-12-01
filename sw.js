@@ -1,10 +1,13 @@
-/* Moonlight Elixirs — Network-First Offline Service Worker
- * Fetches fresh updates automatically when online; serves complete cached app when offline.
+/* Moonlight Elixirs — Atomic Cache-First Offline Service Worker
+ * Launches instantaneously offline or on flaky Wi-Fi; updates cleanly via SW lifecycle.
+ * Uses Network-First on localhost/127.0.0.1 so local development edits reflect immediately.
  */
 
 const CACHE_PREFIX = 'moonlight-elixirs-';
-const CACHE_NAME = `${CACHE_PREFIX}v16`;
+const CACHE_VERSION = 'v17';
+const CACHE_NAME = `${CACHE_PREFIX}${CACHE_VERSION}`;
 const FETCH_TIMEOUT_MS = 2500;
+const IS_LOCAL_DEV = self.location.hostname === 'localhost' || self.location.hostname === '127.0.0.1';
 
 const CORE_ASSETS = [
   './',
@@ -13,6 +16,7 @@ const CORE_ASSETS = [
   './css/tokens.css',
   './css/layout.css',
   './css/bottles.css',
+  './js/ui/theme-boot.js',
   './js/engine/rules.js',
   './js/engine/solver.js',
   './js/engine/levels.js',
@@ -49,8 +53,13 @@ self.addEventListener('install', (event) => {
     caches
       .open(CACHE_NAME)
       .then((cache) => cache.addAll(CORE_ASSETS.map((asset) => new Request(asset, { cache: 'reload' }))))
-      .then(() => self.skipWaiting())
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('activate', (event) => {
@@ -63,6 +72,62 @@ self.addEventListener('activate', (event) => {
       .then(() => self.clients.claim())
   );
 });
+
+function networkFirst(event, url, isNavigate, corePaths) {
+  return fetchWithTimeout(event.request)
+    .then((response) => {
+      if (response && response.ok && response.type === 'basic') {
+        if (corePaths.has(url.pathname) && url.search === '') {
+          const copy = response.clone();
+          event.waitUntil(
+            caches
+              .open(CACHE_NAME)
+              .then((cache) => cache.put(event.request, copy))
+              .catch(() => {})
+          );
+        }
+        return response;
+      }
+      if (response && !response.ok) {
+        return caches
+          .match(event.request, { ignoreSearch: isNavigate })
+          .then((cached) => cached || (isNavigate ? caches.match('./index.html') : null))
+          .then((fallback) => fallback || response);
+      }
+      return response;
+    })
+    .catch(() =>
+      caches
+        .match(event.request, { ignoreSearch: isNavigate })
+        .then((cached) => cached || (isNavigate ? caches.match('./index.html') : Response.error()))
+    );
+}
+
+function cacheFirst(event, url, isNavigate, corePaths) {
+  return caches.match(event.request, { ignoreSearch: isNavigate }).then((cached) => {
+    if (cached) return cached;
+    return fetchWithTimeout(event.request)
+      .then((response) => {
+        if (response && response.ok && response.type === 'basic') {
+          if (corePaths.has(url.pathname) && url.search === '') {
+            const copy = response.clone();
+            event.waitUntil(
+              caches
+                .open(CACHE_NAME)
+                .then((cache) => cache.put(event.request, copy))
+                .catch(() => {})
+            );
+          }
+          return response;
+        }
+        if (isNavigate) {
+          return caches.match('./index.html').then((fallback) => fallback || response);
+        }
+        return response;
+      })
+      .catch(() => (isNavigate ? caches.match('./index.html') : Response.error()));
+  });
+}
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
@@ -87,32 +152,8 @@ self.addEventListener('fetch', (event) => {
   const corePaths = getCoreAssetPaths();
 
   event.respondWith(
-    fetchWithTimeout(event.request)
-      .then((response) => {
-        if (response && response.ok && response.type === 'basic') {
-          if (corePaths.has(url.pathname) && url.search === '') {
-            const copy = response.clone();
-            event.waitUntil(
-              caches
-                .open(CACHE_NAME)
-                .then((cache) => cache.put(event.request, copy))
-                .catch(() => {})
-            );
-          }
-          return response;
-        }
-        if (response && !response.ok) {
-          return caches
-            .match(event.request, { ignoreSearch: isNavigate })
-            .then((cached) => cached || (isNavigate ? caches.match('./index.html') : null))
-            .then((fallback) => fallback || response);
-        }
-        return response;
-      })
-      .catch(() =>
-        caches
-          .match(event.request, { ignoreSearch: isNavigate })
-          .then((cached) => cached || (isNavigate ? caches.match('./index.html') : Response.error()))
-      )
+    IS_LOCAL_DEV
+      ? networkFirst(event, url, isNavigate, corePaths)
+      : cacheFirst(event, url, isNavigate, corePaths)
   );
 });

@@ -393,7 +393,14 @@ class MoonlightApp {
     this.pourAbortController = null;
     this.engineWorker = null;
     this.workerReqId = 0;
+    this.workerRetries = 0;
     this.workerPending = new Map();
+    this.swRegistration = null;
+    this.pendingSwWorker = null;
+    this.swUpdateRequested = false;
+    this.swUpdateReloading = false;
+    this.swLastUpdateCheck = 0;
+    this.lastRenderedDateKey = getTodayKey();
     this.lastFocusedElement = null;
     this.collectionTab = 'themes';
     this.toastTimer = null;
@@ -409,6 +416,7 @@ class MoonlightApp {
     this._applyAudioSettings();
     this._bindEvents();
     this._registerServiceWorker();
+    this._requestPersistentStorage();
 
     // Resume mid-level automatically if player had made moves, otherwise show serene Home screen
     if (
@@ -514,6 +522,9 @@ class MoonlightApp {
       btnBackupPanelClose: q('btn-backup-panel-close'),
 
       srAnnouncer: q('sr-announcer'),
+      swUpdateBanner: q('sw-update-banner'),
+      swUpdateRefresh: q('sw-update-refresh'),
+      swUpdateDismiss: q('sw-update-dismiss'),
       toast: q('toast'),
     };
   }
@@ -527,18 +538,24 @@ class MoonlightApp {
         const pending = this.workerPending.get(id);
         if (!pending) return;
         this.workerPending.delete(id);
-        if (ok) pending.resolve(result);
-        else pending.reject(new Error(error || 'Worker error'));
+        if (ok) {
+          this.workerRetries = 0;
+          pending.resolve(result);
+        } else {
+          pending.reject(new Error(error || 'Worker error'));
+        }
       };
       worker.onerror = () => {
         for (const [, pending] of this.workerPending) {
           pending.reject(new Error('Worker failed'));
         }
         this.workerPending.clear();
+        this.workerRetries += 1;
         this.engineWorker = null;
       };
       this.engineWorker = worker;
     } catch (_) {
+      this.workerRetries += 1;
       this.engineWorker = null;
     }
   }
@@ -553,6 +570,9 @@ class MoonlightApp {
       return null;
     };
 
+    if (!this.engineWorker && this.workerRetries < 2) {
+      this._initWorker();
+    }
     if (!this.engineWorker) {
       return Promise.resolve().then(runSync);
     }
@@ -639,9 +659,27 @@ class MoonlightApp {
     window.addEventListener('touchend', resumeAudio, { passive: true });
     window.addEventListener('keydown', resumeAudio, { passive: true });
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) sound.resumeIfNeeded(false);
+      if (document.hidden) {
+        this._persistSave();
+      } else {
+        sound.resumeIfNeeded(false);
+        this._handleAppResume();
+      }
     });
-    window.addEventListener('pageshow', () => sound.resumeIfNeeded(false));
+    window.addEventListener('pagehide', () => this._persistSave());
+    window.addEventListener('pageshow', () => {
+      sound.resumeIfNeeded(false);
+      this._handleAppResume();
+    });
+
+    if (this.dom.swUpdateRefresh) {
+      this.dom.swUpdateRefresh.addEventListener('click', () => this._applyPendingSwUpdate());
+    }
+    if (this.dom.swUpdateDismiss && this.dom.swUpdateBanner) {
+      this.dom.swUpdateDismiss.addEventListener('click', () => {
+        this.dom.swUpdateBanner.classList.add('hidden');
+      });
+    }
 
     // Home actions
     this.dom.homePlayBtn.addEventListener('click', () => this._startOrContinueJourney());
@@ -837,9 +875,105 @@ class MoonlightApp {
   }
 
   _registerServiceWorker() {
-    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    if (
+      !('serviceWorker' in navigator) ||
+      (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1')
+    ) {
+      return;
     }
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!this.swUpdateRequested || this.swUpdateReloading) return;
+      this.swUpdateReloading = true;
+      window.location.reload();
+    });
+
+    navigator.serviceWorker
+      .register('./sw.js')
+      .then((registration) => {
+        this.swRegistration = registration;
+        this.swLastUpdateCheck = Date.now();
+
+        if (registration.waiting && navigator.serviceWorker.controller) {
+          this._onSwUpdateReady(registration.waiting);
+        }
+
+        registration.addEventListener('updatefound', () => {
+          const installing = registration.installing;
+          if (!installing) return;
+          installing.addEventListener('statechange', () => {
+            if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+              this._onSwUpdateReady(installing);
+            }
+          });
+        });
+      })
+      .catch(() => {});
+  }
+
+  _onSwUpdateReady(worker) {
+    if (!worker || worker.state === 'redundant') return;
+    this.pendingSwWorker = worker;
+    if (this.dom.swUpdateRefresh) {
+      this.dom.swUpdateRefresh.disabled = false;
+      this.dom.swUpdateRefresh.textContent = 'Refresh';
+    }
+    if (this.dom.swUpdateBanner) {
+      this.dom.swUpdateBanner.classList.remove('hidden');
+    }
+  }
+
+  _applyPendingSwUpdate() {
+    const worker = this.pendingSwWorker || (this.swRegistration && this.swRegistration.waiting);
+    if (!worker || worker.state === 'redundant') {
+      if (this.dom.swUpdateBanner) this.dom.swUpdateBanner.classList.add('hidden');
+      return;
+    }
+    if (this.dom.swUpdateRefresh) {
+      this.dom.swUpdateRefresh.disabled = true;
+      this.dom.swUpdateRefresh.textContent = 'Updating...';
+    }
+    this.swUpdateRequested = true;
+    this._persistSave();
+    if (worker.state === 'activated') {
+      if (!this.swUpdateReloading) {
+        this.swUpdateReloading = true;
+        window.location.reload();
+      }
+      return;
+    }
+    worker.postMessage({ type: 'SKIP_WAITING' });
+  }
+
+  _checkForSwUpdate() {
+    if (!this.swRegistration || typeof this.swRegistration.update !== 'function') return;
+    const now = Date.now();
+    if (now - this.swLastUpdateCheck < 30 * 60 * 1000) return;
+    this.swLastUpdateCheck = now;
+    this.swRegistration.update().catch(() => {});
+  }
+
+  _handleAppResume() {
+    const todayKey = getTodayKey();
+    if (todayKey !== this.lastRenderedDateKey) {
+      this.lastRenderedDateKey = todayKey;
+      if (this.dom.homeScreen && this.dom.homeScreen.classList.contains('active')) {
+        this._renderHome();
+      }
+      if (this.dom.dailyModal && this.dom.dailyModal.classList.contains('open')) {
+        this._openDailyModal();
+      }
+    }
+    this._checkForSwUpdate();
+  }
+
+  _requestPersistentStorage() {
+    if (!navigator.storage || typeof navigator.storage.persist !== 'function') return;
+    const req =
+      typeof navigator.storage.persisted === 'function'
+        ? navigator.storage.persisted().then((already) => (already ? true : navigator.storage.persist()))
+        : navigator.storage.persist();
+    Promise.resolve(req).catch(() => {});
   }
 
   _showScreen(which) {
@@ -1002,6 +1136,8 @@ class MoonlightApp {
 
   // ==================== HOME SCREEN ====================
   _renderHome() {
+    const todayKey = getTodayKey();
+    this.lastRenderedDateKey = todayKey;
     const levelNum = this.save.currentJourneyLevel;
     const journey = this._getSavedJourneySession();
     const hasInProgressJourney =
@@ -1017,7 +1153,7 @@ class MoonlightApp {
 
     this.dom.homeChapterPill.textContent = `Chapter · ${getChapterForLevel(levelNum)}`;
 
-    const todayDone = this.save.dailyCompleted.includes(getTodayKey());
+    const todayDone = this.save.dailyCompleted.includes(todayKey);
     this.dom.homeDailySub.textContent = todayDone ? 'Today Complete ✦' : 'Fresh Brew Ready';
 
     const unlockedCount = this._countUnlockedCosmetics();

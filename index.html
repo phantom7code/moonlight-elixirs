@@ -12,7 +12,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Moonlight Elixirs" />
-  <meta name="theme-color" content="#191326" />
+  <meta name="theme-color" content="#1d1527" />
+  <script src="./js/ui/theme-boot.js"></script>
 
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./assets/icons/icon.svg" />
@@ -375,6 +376,13 @@
   </div>
 
   <div id="sr-announcer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+  <div id="sw-update-banner" class="sw-update-banner hidden" role="status" aria-live="polite">
+    <span class="sw-update-text">A fresh brew update is ready</span>
+    <div class="sw-update-actions">
+      <button id="sw-update-refresh" class="btn-primary sw-update-btn" type="button">Refresh</button>
+      <button id="sw-update-dismiss" class="btn-secondary sw-update-dismiss" type="button" aria-label="Dismiss update notification">Later</button>
+    </div>
+  </div>
   <div id="toast" class="toast" aria-hidden="true"></div>
 
   <script type="module" src="./js/ui/app.js"></script>

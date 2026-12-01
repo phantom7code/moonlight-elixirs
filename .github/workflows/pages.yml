@@ -28,6 +28,7 @@ jobs:
           mkdir -p _site
           cp index.html manifest.webmanifest sw.js _site/
           cp -r assets css js _site/
+          sed -i "s/const CACHE_VERSION = '[^']*';/const CACHE_VERSION = 'gh-${GITHUB_SHA::12}';/" _site/sw.js
           touch _site/.nojekyll
 
       - uses: actions/upload-pages-artifact@v5

@@ -1,4 +1,5 @@
 {
+  "id": "./",
   "name": "Moonlight Elixirs",
   "short_name": "Moonlight",
   "description": "A relaxing, ad-free, timer-free cozy apothecary water sort puzzle.",
@@ -7,7 +8,7 @@
   "display": "standalone",
   "orientation": "any",
   "background_color": "#16101f",
-  "theme_color": "#191326",
+  "theme_color": "#1d1527",
   "icons": [
     {
       "src": "./assets/icons/icon-192.png",
